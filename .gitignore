@@ -1,0 +1,30 @@
+# Dépendances
+node_modules/
+
+# Builds
+dist/
+build/
+
+# Variables d'environnement (secrets)
+.env
+.env.local
+.env.*.local
+
+# Journaux et artefacts de débogage
+*.log
+*.err
+backend/scripts/debug/
+backend/test_bson.cjs
+backend/test_dep.mjs
+backend/test_imports.mjs
+backend/test_mongodb.cjs
+backend/test_require.cjs
+
+# Système et éditeurs
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Données locales des outils
+.workbuddy-ai/

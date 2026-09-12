@@ -1,0 +1,473 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+@import 'tailwindcss';
+@config "../tailwind.config.js";
+
+/* ==========================================================================
+   Oduc — design tokens
+   Les couleurs de la charte (extraites de oduc.jpg) restent inchangées.
+   ========================================================================== */
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 175 57% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 175 57% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 175 57% 12%;
+    --primary: 174 87% 33%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 350 7% 85%;
+    --secondary-foreground: 175 57% 12%;
+    --muted: 174 80% 97%;
+    --muted-foreground: 174 20% 40%;
+    --accent: 177 94% 77%;
+    --accent-foreground: 175 57% 12%;
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 350 7% 85%;
+    --input: 350 7% 85%;
+    --ring: 174 87% 33%;
+    --radius: 0.75rem;
+
+    /* Tokens de mise en page (ombres, dégradés) — dérivés de la charte. */
+    --brand-500: #0b9d90;
+    --brand-600: #0fa194;
+    --brand-700: #1eaca0;
+    --brand-mint: #8efbf5;
+    --brand-900: #0d2f2c;
+    --shadow-soft: 0 1px 2px hsl(175 57% 12% / 0.04), 0 12px 30px -18px hsl(175 57% 12% / 0.18);
+    --shadow-brand: 0 20px 45px -22px hsl(var(--primary) / 0.55);
+    --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    text-rendering: optimizeLegibility;
+    overflow-x: hidden;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.02em;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+    color: hsl(var(--foreground));
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--primary) / 0.55);
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: hsl(var(--muted));
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--primary) / 0.4);
+    border-radius: 999px;
+    border: 2px solid hsl(var(--muted));
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--primary) / 0.65);
+  }
+}
+
+/* ==========================================================================
+   Animations
+   ========================================================================== */
+
+@keyframes oduc-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes oduc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes oduc-fade-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes oduc-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes oduc-slide-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes oduc-slide-right {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes oduc-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes oduc-float-slow {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -26px, 0) scale(1.05);
+  }
+}
+
+@keyframes oduc-aurora {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(5%, -7%, 0) rotate(10deg) scale(1.12);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes oduc-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes oduc-gradient-pan {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes oduc-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes oduc-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 12px hsl(var(--primary) / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 hsl(var(--primary) / 0);
+  }
+}
+
+@keyframes oduc-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes oduc-spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================================================
+   Utilitaires
+   ========================================================================== */
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .text-pretty {
+    text-wrap: pretty;
+  }
+
+  /* --- Typographie --- */
+  .text-gradient {
+    background-image: linear-gradient(115deg, #0b9d90 0%, #1eaca0 42%, #8efbf5 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .eyebrow {
+    @apply inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-1.5 text-sm font-semibold text-primary;
+  }
+
+  /* --- Fonds décoratifs --- */
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--primary) / 0.07) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--primary) / 0.07) 1px, transparent 1px);
+    background-size: 46px 46px;
+  }
+
+  .bg-dots {
+    background-image: radial-gradient(hsl(var(--primary) / 0.16) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  .glass {
+    background: hsl(var(--background) / 0.72);
+    backdrop-filter: blur(14px) saturate(160%);
+    -webkit-backdrop-filter: blur(14px) saturate(160%);
+  }
+
+  .gradient-pan {
+    background-size: 200% 200%;
+    animation: oduc-gradient-pan 9s ease infinite;
+  }
+
+  /* --- Surfaces --- */
+  .card-lift {
+    transition:
+      transform 0.4s var(--ease-out-soft),
+      box-shadow 0.4s ease,
+      border-color 0.4s ease;
+  }
+
+  .card-lift:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--shadow-brand);
+  }
+
+  .shadow-soft {
+    box-shadow: var(--shadow-soft);
+  }
+
+  .shadow-brand {
+    box-shadow: var(--shadow-brand);
+  }
+
+  /* --- Effet brillance au survol --- */
+  .shine {
+    position: relative;
+    overflow: hidden;
+  }
+
+  .shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      hsl(0 0% 100% / 0.4),
+      transparent
+    );
+    pointer-events: none;
+  }
+
+  .shine:hover::after {
+    animation: oduc-shimmer 0.9s ease;
+  }
+
+  /* --- Révélation au défilement (pilotée par <Reveal />) --- */
+  .reveal {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+    transition:
+      opacity 0.75s var(--ease-out-soft),
+      transform 0.75s var(--ease-out-soft);
+    will-change: opacity, transform;
+  }
+
+  .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* --- Animations utilitaires --- */
+  .animate-fade-up {
+    animation: oduc-fade-up 0.7s var(--ease-out-soft) both;
+  }
+
+  .animate-fade-in {
+    animation: oduc-fade-in 0.7s ease both;
+  }
+
+  .animate-fade-down {
+    animation: oduc-fade-down 0.5s var(--ease-out-soft) both;
+  }
+
+  .animate-scale-in {
+    animation: oduc-scale-in 0.6s var(--ease-out-soft) both;
+  }
+
+  .animate-slide-left {
+    animation: oduc-slide-left 0.7s var(--ease-out-soft) both;
+  }
+
+  .animate-slide-right {
+    animation: oduc-slide-right 0.7s var(--ease-out-soft) both;
+  }
+
+  .animate-float {
+    animation: oduc-float 6s ease-in-out infinite;
+  }
+
+  .animate-float-slow {
+    animation: oduc-float-slow 11s ease-in-out infinite;
+  }
+
+  .animate-aurora {
+    animation: oduc-aurora 18s ease-in-out infinite;
+  }
+
+  .animate-bob {
+    animation: oduc-bob 3.5s ease-in-out infinite;
+  }
+
+  .animate-spin-slow {
+    animation: oduc-spin-slow 22s linear infinite;
+  }
+
+  .animate-pulse-ring {
+    animation: oduc-pulse-ring 2.4s ease-out infinite;
+  }
+
+  /* --- Marquee --- */
+  .marquee {
+    overflow: hidden;
+  }
+
+  .marquee-track {
+    display: flex;
+    width: max-content;
+    animation: oduc-marquee 32s linear infinite;
+  }
+
+  .marquee:hover .marquee-track {
+    animation-play-state: paused;
+  }
+
+  /* --- Divers --- */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .stagger-1 {
+    animation-delay: 0.08s;
+  }
+  .stagger-2 {
+    animation-delay: 0.16s;
+  }
+  .stagger-3 {
+    animation-delay: 0.24s;
+  }
+  .stagger-4 {
+    animation-delay: 0.32s;
+  }
+  .stagger-5 {
+    animation-delay: 0.4s;
+  }
+  .stagger-6 {
+    animation-delay: 0.48s;
+  }
+}
+
+/* ==========================================================================
+   Accessibilité : respect de prefers-reduced-motion
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

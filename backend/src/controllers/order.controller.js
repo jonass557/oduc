@@ -1,0 +1,150 @@
+import Order from '../models/Order.model.js';
+import Product from '../models/Product.model.js';
+import Service from '../models/Service.model.js';
+import { ApiError } from '../utils/ApiError.js';
+import { ok, created } from '../utils/ApiResponse.js';
+import asyncHandler from '../utils/asyncHandler.js';
+
+const ORDER_STATUS_LABELS = {
+  pending: 'En attente',
+  confirmed: 'Confirmée',
+  shipped: 'Expédiée',
+  delivered: 'Livrée',
+  cancelled: 'Annulée',
+};
+
+const generateOrderNumber = async () => {
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  for (let i = 0; i < 10; i += 1) {
+    const suffix = Math.floor(1000 + Math.random() * 9000);
+    const candidate = `OD-${date}-${suffix}`;
+    const exists = await Order.findOne({ orderNumber: candidate });
+    if (!exists) return candidate;
+  }
+  throw new ApiError(500, 'Impossible de générer un numéro de commande');
+};
+
+export const createOrder = asyncHandler(async (req, res) => {
+  const { items, customer, shippingFee = 0, paymentMethod, mtnPhone = '' } = req.body;
+
+  const productIds = [...new Set(items.map((i) => i.product))];
+  const products = await Product.find({ _id: { $in: productIds } }).select('name price image stock isActive');
+  const productMap = new Map(products.map((p) => [String(p._id), p]));
+
+  const normalizedItems = items.map((item) => {
+    const product = productMap.get(item.product);
+    if (!product) throw new ApiError(400, 'Un produit du panier est introuvable');
+    if (!product.isActive) throw new ApiError(400, `Le produit "${product.name}" n'est plus disponible`);
+    if (product.stock < item.quantity) {
+      throw new ApiError(400, `Stock insuffisant pour "${product.name}" (disponible : ${product.stock})`);
+    }
+    return {
+      product: product._id,
+      name: product.name,
+      price: product.price,
+      quantity: item.quantity,
+      image: product.image || '',
+    };
+  });
+
+  const subtotal = normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const total = subtotal + shippingFee;
+
+  const orderNumber = await generateOrderNumber();
+
+  const order = await Order.create({
+    orderNumber,
+    user: req.user?._id || null,
+    customer,
+    items: normalizedItems,
+    subtotal,
+    shippingFee,
+    total,
+    paymentMethod,
+    paymentStatus: paymentMethod === 'mobile_money' ? 'pending' : 'pending',
+    mtnPhone: paymentMethod === 'mobile_money' ? mtnPhone : '',
+    status: 'pending',
+  });
+
+  await Promise.all(
+    normalizedItems.map((item) =>
+      Product.findByIdAndUpdate(item.product, { $inc: { stock: -item.quantity } })
+    )
+  );
+
+  created(res, { order }, 'Commande créée avec succès');
+});
+
+export const getOrders = asyncHandler(async (req, res) => {
+  const { status, q } = req.query;
+  const filter = {};
+  if (status) filter.status = status;
+  if (q) {
+    filter.$or = [
+      { orderNumber: { $regex: q, $options: 'i' } },
+      { 'customer.fullName': { $regex: q, $options: 'i' } },
+      { 'customer.email': { $regex: q, $options: 'i' } },
+      { 'customer.phone': { $regex: q, $options: 'i' } },
+    ];
+  }
+  const orders = await Order.find(filter)
+    .sort({ createdAt: -1 })
+    .populate('user', 'firstName lastName email');
+  ok(res, { orders });
+});
+
+export const getMyOrders = asyncHandler(async (req, res) => {
+  const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
+  ok(res, { orders });
+});
+
+export const getOrderById = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.id).populate('user', 'firstName lastName email');
+  if (!order) throw new ApiError(404, 'Commande introuvable');
+  if (req.user.role !== 'admin' && String(order.user?._id) !== String(req.user._id)) {
+    throw new ApiError(403, 'Accès refusé à cette commande');
+  }
+  ok(res, { order });
+});
+
+export const updateOrderStatus = asyncHandler(async (req, res) => {
+  const { status, paymentStatus } = req.body;
+  const order = await Order.findById(req.params.id);
+  if (!order) throw new ApiError(404, 'Commande introuvable');
+
+  if (status) order.status = status;
+  if (paymentStatus) order.paymentStatus = paymentStatus;
+  await order.save();
+  ok(res, { order }, 'Commande mise à jour');
+});
+
+export const deleteOrder = asyncHandler(async (req, res) => {
+  const order = await Order.findByIdAndDelete(req.params.id);
+  if (!order) throw new ApiError(404, 'Commande introuvable');
+  ok(res, { id: order._id }, 'Commande supprimée');
+});
+
+export const getStats = asyncHandler(async (req, res) => {
+  const [totalOrders, totalProducts, totalServices, totalRevenue, recentOrders, statusCounts] =
+    await Promise.all([
+      Order.countDocuments(),
+      Product.countDocuments(),
+      Service.countDocuments(),
+      Order.aggregate([{ $match: { status: { $ne: 'cancelled' } } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
+      Order.find().sort({ createdAt: -1 }).limit(5).select('orderNumber customer.total total status createdAt'),
+      Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    ]);
+
+  ok(res, {
+    stats: {
+      totalOrders,
+      totalProducts,
+      totalServices,
+      totalRevenue: totalRevenue[0]?.total || 0,
+      recentOrders,
+      statusCounts: Object.fromEntries(statusCounts.map((s) => [s._id, s.count])),
+    },
+  });
+});
+
+export { ORDER_STATUS_LABELS };
