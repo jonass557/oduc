@@ -1,9 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, Loader2, Upload } from 'lucide-react';
+import {
+  ArrowLeft,
+  Loader2,
+  Upload,
+  Package,
+  Wallet,
+  AlignLeft,
+  ImageIcon,
+  Eye,
+  Save,
+  Check,
+} from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -11,6 +22,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Select } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import FormSection from '@/components/admin/FormSection';
 
 const productSchema = z.object({
   name: z.string().min(2, 'Nom requis'),
@@ -34,6 +49,7 @@ export default function AdminProductForm() {
   const [loading, setLoading] = useState(isEdit);
   const [uploading, setUploading] = useState(false);
   const [categories, setCategories] = useState([]);
+  const fileRef = useRef(null);
 
   const {
     register,
@@ -41,13 +57,19 @@ export default function AdminProductForm() {
     reset,
     setValue,
     watch,
-    formState: { errors },
-  } = useForm({ resolver: zodResolver(productSchema), defaultValues: { isActive: true, stock: 0 } });
+    formState: { errors, isDirty },
+  } = useForm({
+    resolver: zodResolver(productSchema),
+    defaultValues: { isActive: true, featured: false, stock: 0 },
+  });
 
   const image = watch('image') || '';
 
   useEffect(() => {
-    api.get('/categories').then((res) => setCategories(res.data.data.categories)).catch(() => {});
+    api
+      .get('/categories')
+      .then((res) => setCategories(res.data.data.categories))
+      .catch(() => {});
     if (!isEdit) return;
     api
       .get(`/products/${id}`)
@@ -78,7 +100,7 @@ export default function AdminProductForm() {
       const formData = new FormData();
       formData.append('image', file);
       const res = await api.post('/upload', formData);
-      setValue('image', res.data.data.url);
+      setValue('image', res.data.data.url, { shouldDirty: true });
       toast.success('Image téléversée');
     } catch (err) {
       toast.error('Upload impossible', err.message);
@@ -97,10 +119,10 @@ export default function AdminProductForm() {
       };
       if (isEdit) {
         await api.put(`/products/${id}`, payload);
-        toast.success('Produit mis à jour');
+        toast.success('Produit mis à jour', data.name);
       } else {
         await api.post('/products', payload);
-        toast.success('Produit créé');
+        toast.success('Produit créé', data.name);
       }
       navigate('/admin/products');
     } catch (err) {
@@ -113,110 +135,225 @@ export default function AdminProductForm() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-96 w-full rounded-2xl" />
+        <Skeleton className="h-24 rounded-2xl" />
+        <Skeleton className="h-72 rounded-2xl" />
+        <Skeleton className="h-48 rounded-2xl" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-3">
+    <div className="space-y-6 pb-4">
+      <Button asChild variant="ghost" size="sm" className="-ml-3 w-fit">
         <Link to="/admin/products">
-          <ArrowLeft className="mr-2 h-4 w-4" /> Retour
+          <ArrowLeft className="h-4 w-4" /> Retour aux produits
         </Link>
       </Button>
-      <h1 className="text-2xl font-black">{isEdit ? 'Modifier le produit' : 'Nouveau produit'}</h1>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 rounded-2xl border border-border bg-background p-6 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label>Nom *</Label>
-            <Input className="mt-1.5" {...register('name')} />
-            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>}
-          </div>
-          <div>
-            <Label>Catégorie *</Label>
-            <select
-              className="mt-1.5 h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              {...register('category')}
-            >
-              <option value="">Sélectionner...</option>
-              {categories.map((cat) => (
-                <option key={cat._id} value={cat._id}>
-                  {cat.name}
-                </option>
-              ))}
-            </select>
-            {errors.category && <p className="mt-1 text-xs text-destructive">{errors.category.message}</p>}
-          </div>
-          <div>
-            <Label>Prix (FCFA) *</Label>
-            <Input className="mt-1.5" type="number" min="0" step="any" {...register('price')} />
-            {errors.price && <p className="mt-1 text-xs text-destructive">{errors.price.message}</p>}
-          </div>
-          <div>
-            <Label>Prix barré (optionnel)</Label>
-            <Input className="mt-1.5" type="number" min="0" step="any" {...register('compareAtPrice')} />
-          </div>
-          <div>
-            <Label>Stock</Label>
-            <Input className="mt-1.5" type="number" min="0" step="1" {...register('stock')} />
-          </div>
-        </div>
+      <AdminPageHeader
+        icon={Package}
+        title={isEdit ? 'Modifier le produit' : 'Nouveau produit'}
+        description={
+          isEdit
+            ? 'Mettez à jour la fiche de cet article.'
+            : 'Renseignez la fiche du nouvel article de la boutique.'
+        }
+      />
 
-        <div>
-          <Label>Courte description</Label>
-          <Input className="mt-1.5" {...register('shortDescription')} placeholder="Résumé en une phrase (optionnel)" />
-        </div>
-        <div>
-          <Label>Description *</Label>
-          <Textarea className="mt-1.5" rows={6} {...register('description')} />
-          {errors.description && <p className="mt-1 text-xs text-destructive">{errors.description.message}</p>}
-        </div>
+      <form onSubmit={handleSubmit(onSubmit)} className="mx-auto max-w-3xl space-y-5">
+        <FormSection
+          icon={Package}
+          title="Informations principales"
+          description="Nom affiché, catégorie de rattachement et résumé court."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="prd-name">Nom *</Label>
+              <Input id="prd-name" className="mt-1.5" {...register('name')} />
+              {errors.name ? (
+                <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>
+              ) : null}
+            </div>
 
-        <div>
-          <Label>Image</Label>
-          <div className="mt-1.5 flex items-start gap-4">
-            <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted">
+            <div>
+              <Label htmlFor="prd-category">Catégorie *</Label>
+              <Select id="prd-category" className="mt-1.5" {...register('category')}>
+                <option value="">Sélectionner…</option>
+                {categories.map((cat) => (
+                  <option key={cat._id} value={cat._id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </Select>
+              {errors.category ? (
+                <p className="mt-1 text-xs text-destructive">{errors.category.message}</p>
+              ) : null}
+            </div>
+          </div>
+
+          <div>
+            <Label htmlFor="prd-short">Courte description</Label>
+            <Input
+              id="prd-short"
+              className="mt-1.5"
+              placeholder="Résumé en une phrase (optionnel)"
+              {...register('shortDescription')}
+            />
+          </div>
+        </FormSection>
+
+        <FormSection
+          icon={Wallet}
+          title="Tarification & stock"
+          description="Le prix barré met en avant une remise sur la fiche produit."
+        >
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="prd-price">Prix (FCFA) *</Label>
+              <Input
+                id="prd-price"
+                type="number"
+                min="0"
+                step="any"
+                className="mt-1.5"
+                {...register('price')}
+              />
+              {errors.price ? (
+                <p className="mt-1 text-xs text-destructive">{errors.price.message}</p>
+              ) : null}
+            </div>
+
+            <div>
+              <Label htmlFor="prd-compare">Prix barré</Label>
+              <Input
+                id="prd-compare"
+                type="number"
+                min="0"
+                step="any"
+                className="mt-1.5"
+                placeholder="Optionnel"
+                {...register('compareAtPrice')}
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="prd-stock">Stock</Label>
+              <Input
+                id="prd-stock"
+                type="number"
+                min="0"
+                step="1"
+                className="mt-1.5"
+                {...register('stock')}
+              />
+            </div>
+          </div>
+        </FormSection>
+
+        <FormSection
+          icon={AlignLeft}
+          title="Description détaillée"
+          description="Présentez les caractéristiques et les bénéfices du produit."
+        >
+          <div>
+            <Label htmlFor="prd-description">Description *</Label>
+            <Textarea
+              id="prd-description"
+              className="mt-1.5"
+              rows={7}
+              placeholder="Décrivez le produit, ses matériaux, ses dimensions…"
+              {...register('description')}
+            />
+            {errors.description ? (
+              <p className="mt-1 text-xs text-destructive">{errors.description.message}</p>
+            ) : null}
+          </div>
+        </FormSection>
+
+        <FormSection
+          icon={ImageIcon}
+          title="Visuel"
+          description="Format carré recommandé (800 × 800)."
+        >
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="grid h-32 w-32 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-muted">
               {image ? (
                 <img src={image} alt="" className="h-full w-full object-cover" />
               ) : (
-                <Upload className="h-6 w-6 text-muted-foreground" />
+                <ImageIcon className="h-6 w-6 text-muted-foreground" />
               )}
             </div>
             <div className="space-y-2">
-              <Button type="button" variant="outline" disabled={uploading}>
-                {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                <label className="cursor-pointer">
-                  {image ? 'Changer l\'image' : 'Téléverser'}
-                  <input type="file" accept="image/*" className="hidden" onChange={handleUpload} />
-                </label>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+              >
+                {uploading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4" />
+                )}
+                {image ? "Changer l'image" : 'Téléverser une image'}
               </Button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleUpload}
+              />
               <p className="text-xs text-muted-foreground">JPG, PNG ou WebP — max 5 Mo</p>
             </div>
           </div>
-        </div>
+        </FormSection>
 
-        <div className="flex gap-6">
-          <div className="flex items-center gap-2">
-            <input type="checkbox" id="isActive" {...register('isActive')} />
-            <Label htmlFor="isActive">Actif</Label>
+        <FormSection
+          icon={Eye}
+          title="Publication"
+          description="Un produit inactif reste invisible sur le site public."
+        >
+          <div className="space-y-3">
+            <Checkbox
+              id="prd-active"
+              label="Produit actif"
+              description="Visible immédiatement dans la boutique"
+              {...register('isActive')}
+            />
+            <Checkbox
+              id="prd-featured"
+              label="Mettre en avant"
+              description="Apparaît dans la sélection de la page d’accueil"
+              {...register('featured')}
+            />
           </div>
-          <div className="flex items-center gap-2">
-            <input type="checkbox" id="featured" {...register('featured')} />
-            <Label htmlFor="featured">Mis en avant</Label>
-          </div>
-        </div>
+        </FormSection>
 
-        <div className="flex justify-end gap-3 border-t border-border pt-5">
-          <Button type="button" variant="outline" onClick={() => navigate('/admin/products')}>
-            Annuler
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isEdit ? 'Enregistrer' : 'Créer le produit'}
-          </Button>
+        <div className="glass sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 px-4 py-3 shadow-soft">
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            {isDirty ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                Modifications non enregistrées
+              </>
+            ) : (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Aucune modification en attente
+              </>
+            )}
+          </p>
+
+          <div className="flex gap-3">
+            <Button type="button" variant="outline" onClick={() => navigate('/admin/products')}>
+              Annuler
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {isEdit ? 'Enregistrer' : 'Créer le produit'}
+            </Button>
+          </div>
         </div>
       </form>
     </div>

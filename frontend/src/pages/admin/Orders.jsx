@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ShoppingCart, Loader2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { ShoppingCart, Search, X, Check, Ban, Loader2, RefreshCw, Phone, MapPin, Mail } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import EmptyState from '@/components/admin/EmptyState';
+import ErrorState from '@/components/admin/ErrorState';
+import Reveal from '@/components/Reveal';
 import {
+  cn,
   formatDateTime,
   formatPrice,
   ORDER_STATUS_META,
@@ -14,19 +19,23 @@ import {
   PAYMENT_STATUS_META,
 } from '@/lib/utils';
 
-const STATUSES = ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'];
+/** Progression logique d'une commande (hors annulation). */
+const FLOW = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
+const FILTERS = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
 
 export default function AdminOrders() {
   const toast = useToast();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('');
   const [query, setQuery] = useState('');
   const [updating, setUpdating] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true);
+    else setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams();
@@ -37,6 +46,7 @@ export default function AdminOrders() {
       setError(err.message);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [filter]);
 
@@ -48,8 +58,8 @@ export default function AdminOrders() {
     setUpdating(order._id);
     try {
       await api.put(`/orders/${order._id}/status`, { status });
-      toast.success('Statut mis à jour');
-      load();
+      toast.success('Statut mis à jour', `${order.orderNumber} · ${ORDER_STATUS_META[status]?.label ?? status}`);
+      load(true);
     } catch (err) {
       toast.error('Mise à jour impossible', err.message);
     } finally {
@@ -57,117 +67,255 @@ export default function AdminOrders() {
     }
   };
 
-  const filtered = orders.filter((o) => {
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return (
-      o.orderNumber.toLowerCase().includes(q) ||
-      o.customer.fullName.toLowerCase().includes(q) ||
-      o.customer.phone.includes(q)
+  const filtered = useMemo(() => {
+    if (!query.trim()) return orders;
+    const q = query.trim().toLowerCase();
+    return orders.filter(
+      (o) =>
+        o.orderNumber.toLowerCase().includes(q) ||
+        o.customer.fullName.toLowerCase().includes(q) ||
+        (o.customer.phone || '').includes(q)
     );
-  });
+  }, [orders, query]);
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-black">Commandes</h1>
-        <p className="text-sm text-muted-foreground">Suivez et gérez les commandes clients.</p>
-      </div>
+      <AdminPageHeader
+        icon={ShoppingCart}
+        title="Commandes"
+        description="Suivez, filtrez et faites évoluer le statut des commandes clients."
+        actions={
+          <Button variant="outline" onClick={() => load(true)} disabled={refreshing}>
+            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+            Actualiser
+          </Button>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant={filter === '' ? 'default' : 'outline'} size="sm" onClick={() => setFilter('')}>
+        <button
+          type="button"
+          onClick={() => setFilter('')}
+          className={cn(
+            'rounded-full border px-4 py-1.5 text-xs font-semibold transition-all duration-300',
+            filter === ''
+              ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
+              : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary'
+          )}
+        >
           Toutes
-        </Button>
-        {STATUSES.map((s) => (
-          <Button key={s} variant={filter === s ? 'default' : 'outline'} size="sm" onClick={() => setFilter(s)}>
-            {ORDER_STATUS_META[s].label}
-          </Button>
-        ))}
+        </button>
+
+        {FILTERS.map((s) => {
+          const meta = ORDER_STATUS_META[s];
+          const active = filter === s;
+          return (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setFilter(s)}
+              className={cn(
+                'rounded-full border px-4 py-1.5 text-xs font-semibold transition-all duration-300',
+                active
+                  ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
+                  : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary'
+              )}
+            >
+              {meta?.label ?? s}
+            </button>
+          );
+        })}
       </div>
 
-      <Input
-        placeholder="Rechercher par n° de commande, nom ou téléphone..."
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        className="max-w-md"
-      />
+      <div className="relative w-full max-w-md">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="N° de commande, nom ou téléphone…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="pl-10 pr-10"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Effacer la recherche"
+            className="absolute right-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+      </div>
 
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-40 rounded-2xl" />
+            <Skeleton key={i} className="h-48 rounded-2xl" />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-destructive">{error}</div>
+        <ErrorState title="Chargement impossible" message={error} onRetry={() => load()} />
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-muted/40 p-12 text-center">
-          <ShoppingCart className="mx-auto h-10 w-10 text-muted-foreground" />
-          <p className="mt-3 font-semibold">Aucune commande</p>
-        </div>
+        <EmptyState
+          icon={ShoppingCart}
+          title={query || filter ? 'Aucune commande correspondante' : 'Aucune commande'}
+          description={
+            query || filter
+              ? 'Essayez un autre filtre ou réinitialisez la recherche.'
+              : 'Les nouvelles commandes des clients apparaîtront ici.'
+          }
+          action={
+            query || filter ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setQuery('');
+                  setFilter('');
+                }}
+              >
+                Réinitialiser les filtres
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <div className="space-y-4">
-          {filtered.map((order) => {
+          {filtered.map((order, index) => {
             const statusMeta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending;
             const payMeta = PAYMENT_STATUS_META[order.paymentStatus] || PAYMENT_STATUS_META.pending;
+            const currentIndex = FLOW.indexOf(order.status);
+            const busy = updating === order._id;
+
             return (
-              <div key={order._id} className="rounded-2xl border border-border bg-background p-5 shadow-sm">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-bold">{order.orderNumber}</p>
+              <Reveal
+                key={order._id}
+                delay={Math.min(index, 6) * 50}
+                className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft transition-shadow duration-300 hover:shadow-brand"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4 p-5">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold tracking-tight">{order.orderNumber}</p>
                       <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{formatDateTime(order.createdAt)}</p>
-                    <p className="mt-1 text-sm">
-                      <span className="font-semibold">{order.customer.fullName}</span> · {order.customer.phone} ·{' '}
-                      {order.customer.address}
-                      {order.customer.city ? `, ${order.customer.city}` : ''}
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {formatDateTime(order.createdAt)}
                     </p>
-                    <p className="mt-0.5 text-sm text-muted-foreground">
-                      {order.customer.email}
-                    </p>
+
+                    <div className="mt-3 space-y-1.5 text-sm">
+                      <p className="font-semibold">{order.customer.fullName}</p>
+                      <p className="flex items-center gap-2 text-muted-foreground">
+                        <Phone className="h-3.5 w-3.5 shrink-0" />
+                        {order.customer.phone}
+                      </p>
+                      <p className="flex items-center gap-2 text-muted-foreground">
+                        <MapPin className="h-3.5 w-3.5 shrink-0" />
+                        {order.customer.address}
+                        {order.customer.city ? `, ${order.customer.city}` : ''}
+                      </p>
+                      {order.customer.email ? (
+                        <p className="flex items-center gap-2 text-muted-foreground">
+                          <Mail className="h-3.5 w-3.5 shrink-0" />
+                          {order.customer.email}
+                        </p>
+                      ) : null}
+                    </div>
                   </div>
+
                   <div className="text-right">
-                    <p className="text-xl font-extrabold text-primary">{formatPrice(order.total)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {PAYMENT_METHOD_LABELS[order.paymentMethod]}
+                    <p className="text-2xl font-black text-primary">{formatPrice(order.total)}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {PAYMENT_METHOD_LABELS[order.paymentMethod] || order.paymentMethod}
                     </p>
-                    <Badge variant={payMeta.variant} className="mt-1">{payMeta.label}</Badge>
+                    <Badge variant={payMeta.variant} className="mt-2">
+                      {payMeta.label}
+                    </Badge>
                   </div>
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-border pt-3">
+                <div className="flex flex-wrap gap-2 border-t border-border/70 bg-muted/20 px-5 py-3">
                   {order.items.map((item) => (
-                    <div key={item.product} className="flex items-center gap-2 rounded-lg bg-muted px-2 py-1 text-xs">
-                      {item.image && (
-                        <img src={item.image} alt="" className="h-6 w-6 rounded object-cover" />
-                      )}
-                      {item.name} × {item.quantity} — {formatPrice(item.price * item.quantity)}
+                    <div
+                      key={item.product}
+                      className="flex items-center gap-2 rounded-xl border border-border/70 bg-background px-2.5 py-1.5 text-xs shadow-sm"
+                    >
+                      {item.image ? (
+                        <img
+                          src={item.image}
+                          alt=""
+                          className="h-6 w-6 shrink-0 rounded-md object-cover"
+                        />
+                      ) : null}
+                      <span className="font-medium">{item.name}</span>
+                      <span className="text-muted-foreground">× {item.quantity}</span>
+                      <span className="font-semibold text-primary">
+                        {formatPrice(item.price * item.quantity)}
+                      </span>
                     </div>
                   ))}
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Statut :
-                  </span>
-                  {STATUSES.map((s) => (
-                    <Button
-                      key={s}
-                      size="sm"
-                      variant={order.status === s ? 'default' : 'outline'}
-                      disabled={updating === order._id}
-                      onClick={() => updateStatus(order, s)}
-                    >
-                      {updating === order._id && order.status !== s && (
-                        <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                <div className="border-t border-border/70 px-5 py-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                    Suivi de la commande
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    {FLOW.map((s, i) => {
+                      const isCurrent = order.status === s;
+                      const isDone = currentIndex > i;
+                      const meta = ORDER_STATUS_META[s];
+
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          disabled={busy || isCurrent}
+                          onClick={() => updateStatus(order, s)}
+                          className={cn(
+                            'flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all duration-300',
+                            isCurrent
+                              ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
+                              : isDone
+                                ? 'border-primary/30 bg-primary/10 text-primary hover:border-primary/60'
+                                : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary',
+                            busy && 'cursor-wait opacity-60'
+                          )}
+                        >
+                          {busy && !isCurrent ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : isDone ? (
+                            <Check className="h-3.5 w-3.5" />
+                          ) : (
+                            <span className="grid h-4 w-4 place-items-center rounded-full border border-current text-[9px] font-bold">
+                              {i + 1}
+                            </span>
+                          )}
+                          {meta?.label ?? s}
+                        </button>
+                      );
+                    })}
+
+                    <span className="mx-1 hidden h-4 w-px bg-border sm:block" />
+
+                    <button
+                      type="button"
+                      disabled={busy || order.status === 'cancelled'}
+                      onClick={() => updateStatus(order, 'cancelled')}
+                      className={cn(
+                        'flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-all duration-300',
+                        order.status === 'cancelled'
+                          ? 'border-transparent bg-destructive text-destructive-foreground'
+                          : 'border-destructive/30 bg-destructive/5 text-destructive hover:border-destructive/60 hover:bg-destructive/10',
+                        busy && 'cursor-wait opacity-60'
                       )}
-                      {ORDER_STATUS_META[s].label}
-                    </Button>
-                  ))}
+                    >
+                      <Ban className="h-3.5 w-3.5" />
+                      Annuler
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </Reveal>
             );
           })}
         </div>

@@ -1,16 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Package, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, Search, X } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import EmptyState from '@/components/admin/EmptyState';
+import ErrorState from '@/components/admin/ErrorState';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import Reveal from '@/components/Reveal';
+import useConfirm from '@/hooks/useConfirm';
 import { formatPrice } from '@/lib/utils';
 
 export default function AdminProducts() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -33,17 +40,18 @@ export default function AdminProducts() {
     load();
   }, [load]);
 
-  const filtered = products.filter((p) => {
-    if (!query.trim()) return true;
-    const q = query.toLowerCase();
-    return p.name.toLowerCase().includes(q) || p.slug.includes(q);
-  });
+  const filtered = useMemo(() => {
+    if (!query.trim()) return products;
+    const q = query.trim().toLowerCase();
+    return products.filter(
+      (p) => p.name.toLowerCase().includes(q) || (p.slug || '').includes(q)
+    );
+  }, [products, query]);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Supprimer ce produit ?')) return;
+  const handleDelete = async (product) => {
     try {
-      await api.delete(`/products/${id}`);
-      toast.success('Produit supprimé');
+      await api.delete(`/products/${product._id}`);
+      toast.success('Produit supprimé', product.name);
       load();
     } catch (err) {
       toast.error('Suppression impossible', err.message);
@@ -52,80 +60,185 @@ export default function AdminProducts() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black">Produits</h1>
-          <p className="text-sm text-muted-foreground">Gérez votre catalogue de la boutique.</p>
-        </div>
-        <Button asChild>
-          <Link to="/admin/products/new">
-            <Plus className="mr-2 h-4 w-4" /> Nouveau produit
-          </Link>
-        </Button>
-      </div>
-
-      <Input
-        placeholder="Rechercher un produit..."
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        className="max-w-sm"
+      <AdminPageHeader
+        icon={Package}
+        title="Produits"
+        description="Gérez le catalogue de la boutique Oduc."
+        actions={
+          <Button asChild>
+            <Link to="/admin/products/new">
+              <Plus className="h-4 w-4" /> Nouveau produit
+            </Link>
+          </Button>
+        }
       />
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full max-w-sm">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Rechercher un produit…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="pl-10 pr-10"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Effacer la recherche"
+              className="absolute right-3 top-1/2 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+        </div>
+
+        {!loading && !error ? (
+          <p className="text-sm text-muted-foreground">
+            <span className="font-bold text-foreground">{filtered.length}</span>{' '}
+            {filtered.length > 1 ? 'produits' : 'produit'}
+            {query ? ' trouvé(s)' : ' au catalogue'}
+          </p>
+        ) : null}
+      </div>
+
       {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <Skeleton key={i} className="h-56 rounded-2xl" />
+            <Skeleton key={i} className="h-72 rounded-2xl" />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-destructive">{error}</div>
+        <ErrorState title="Chargement impossible" message={error} onRetry={load} />
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-muted/40 p-12 text-center">
-          <Package className="mx-auto h-10 w-10 text-muted-foreground" />
-          <p className="mt-3 font-semibold">Aucun produit</p>
-        </div>
+        <EmptyState
+          icon={Package}
+          title={query ? 'Aucun résultat' : 'Aucun produit pour le moment'}
+          description={
+            query
+              ? `Aucun produit ne correspond à « ${query} ».`
+              : 'Ajoutez votre premier article pour démarrer la boutique.'
+          }
+          action={
+            query ? (
+              <Button variant="outline" onClick={() => setQuery('')}>
+                Réinitialiser la recherche
+              </Button>
+            ) : (
+              <Button asChild>
+                <Link to="/admin/products/new">
+                  <Plus className="h-4 w-4" /> Créer un produit
+                </Link>
+              </Button>
+            )
+          }
+        />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filtered.map((product) => (
-            <div key={product._id} className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-              <div className="relative aspect-square bg-muted">
-                {product.image ? (
-                  <img src={product.image} alt={product.name} className="h-full w-full object-cover" />
-                ) : (
-                  <div className="grid h-full place-items-center">
-                    <Package className="h-8 w-8 text-muted-foreground" />
+          {filtered.map((product, index) => {
+            const discount =
+              product.compareAtPrice > product.price && product.compareAtPrice > 0
+                ? Math.round((1 - product.price / product.compareAtPrice) * 100)
+                : 0;
+
+            return (
+              <Reveal
+                key={product._id}
+                delay={Math.min(index, 8) * 45}
+                className="card-lift group overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft hover:border-primary/40"
+              >
+                <div className="relative aspect-square overflow-hidden bg-muted">
+                  {product.image ? (
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="grid h-full place-items-center">
+                      <Package className="h-8 w-8 text-muted-foreground" />
+                    </div>
+                  )}
+
+                  {discount > 0 ? (
+                    <span className="absolute left-2 top-2 rounded-full bg-gradient-to-br from-brand-500 to-brand-700 px-2.5 py-1 text-[11px] font-bold text-white shadow-brand">
+                      −{discount}%
+                    </span>
+                  ) : null}
+
+                  <div className="absolute right-2 top-2 flex translate-y-1 gap-1 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+                    <Button
+                      asChild
+                      variant="secondary"
+                      size="icon"
+                      className="h-8 w-8 shadow-soft"
+                      aria-label="Modifier"
+                    >
+                      <Link to={`/admin/products/${product._id}/edit`}>
+                        <Pencil className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      className="h-8 w-8 shadow-soft"
+                      aria-label="Supprimer"
+                      onClick={() =>
+                        confirm.request({
+                          title: 'Supprimer ce produit ?',
+                          description: `« ${product.name} » sera définitivement retiré du catalogue.`,
+                          confirmLabel: 'Supprimer',
+                          onConfirm: () => handleDelete(product),
+                        })
+                      }
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
-                )}
-                <div className="absolute right-2 top-2 flex gap-1">
-                  <Button asChild variant="secondary" size="icon" className="h-8 w-8">
-                    <Link to={`/admin/products/${product._id}/edit`} aria-label="Modifier">
-                      <Pencil className="h-4 w-4" />
-                    </Link>
-                  </Button>
-                  <Button variant="destructive" size="icon" className="h-8 w-8" onClick={() => handleDelete(product._id)} aria-label="Supprimer">
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
                 </div>
-              </div>
-              <div className="p-4">
-                <p className="truncate font-semibold">{product.name}</p>
-                <p className="text-xs text-muted-foreground">{product.category?.name}</p>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="font-extrabold text-primary">{formatPrice(product.price)}</span>
-                  <div className="flex items-center gap-1">
+
+                <div className="p-4">
+                  <p className="truncate font-semibold" title={product.name}>
+                    {product.name}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {product.category?.name || 'Sans catégorie'}
+                  </p>
+
+                  <div className="mt-3 flex items-end justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="block font-extrabold text-primary">
+                        {formatPrice(product.price)}
+                      </span>
+                      {discount > 0 ? (
+                        <span className="block text-xs text-muted-foreground line-through">
+                          {formatPrice(product.compareAtPrice)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <Badge
+                      variant={product.stock > 0 ? 'mint' : 'destructive'}
+                      className="shrink-0"
+                    >
+                      {product.stock > 0 ? `${product.stock} en stock` : 'Rupture'}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-3 border-t border-border pt-3">
                     <Badge variant={product.isActive ? 'success' : 'secondary'}>
-                      {product.isActive ? 'Actif' : 'Inactif'}
-                    </Badge>
-                    <Badge variant={product.stock > 0 ? 'info' : 'destructive'}>
-                      {product.stock > 0 ? `Stock : ${product.stock}` : 'Rupture'}
+                      {product.isActive ? 'En ligne' : 'Masqué'}
                     </Badge>
                   </div>
                 </div>
-              </div>
-            </div>
-          ))}
+              </Reveal>
+            );
+          })}
         </div>
       )}
+
+      <ConfirmDialog {...confirm.dialogProps} />
     </div>
   );
 }

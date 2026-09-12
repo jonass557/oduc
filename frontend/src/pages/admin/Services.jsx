@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Briefcase, Loader2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Briefcase } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import DataPanel from '@/components/admin/DataPanel';
+import EmptyState from '@/components/admin/EmptyState';
+import ErrorState from '@/components/admin/ErrorState';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import Reveal from '@/components/Reveal';
+import useConfirm from '@/hooks/useConfirm';
 import { formatPrice } from '@/lib/utils';
 
 export default function AdminServices() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -31,11 +39,10 @@ export default function AdminServices() {
     load();
   }, [load]);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Supprimer ce service ?')) return;
+  const handleDelete = async (service) => {
     try {
-      await api.delete(`/services/${id}`);
-      toast.success('Service supprimé');
+      await api.delete(`/services/${service._id}`);
+      toast.success('Service supprimé', service.name);
       load();
     } catch (err) {
       toast.error('Suppression impossible', err.message);
@@ -44,17 +51,18 @@ export default function AdminServices() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-black">Services</h1>
-          <p className="text-sm text-muted-foreground">Gérez les services présentés sur le site.</p>
-        </div>
-        <Button asChild>
-          <Link to="/admin/services/new">
-            <Plus className="mr-2 h-4 w-4" /> Nouveau service
-          </Link>
-        </Button>
-      </div>
+      <AdminPageHeader
+        icon={Briefcase}
+        title="Services"
+        description="Gérez les prestations présentées sur le site public."
+        actions={
+          <Button asChild>
+            <Link to="/admin/services/new">
+              <Plus className="h-4 w-4" /> Nouveau service
+            </Link>
+          </Button>
+        }
+      />
 
       {loading ? (
         <div className="space-y-3">
@@ -63,69 +71,101 @@ export default function AdminServices() {
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-destructive">{error}</div>
+        <ErrorState title="Chargement impossible" message={error} onRetry={load} />
       ) : services.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-muted/40 p-12 text-center">
-          <Briefcase className="mx-auto h-10 w-10 text-muted-foreground" />
-          <p className="mt-3 font-semibold">Aucun service</p>
-        </div>
+        <EmptyState
+          icon={Briefcase}
+          title="Aucun service pour le moment"
+          description="Créez votre première prestation pour qu’elle apparaisse sur le site."
+          action={
+            <Button asChild>
+              <Link to="/admin/services/new">
+                <Plus className="h-4 w-4" /> Créer un service
+              </Link>
+            </Button>
+          }
+        />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/60 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3">Service</th>
-                  <th className="px-4 py-3">Prix</th>
-                  <th className="px-4 py-3">Statut</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {services.map((service) => (
-                  <tr key={service._id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted">
-                          {service.image ? (
-                            <img src={service.image} alt="" className="h-full w-full object-cover" />
-                          ) : (
-                            <Briefcase className="h-4 w-4 text-primary" />
-                          )}
-                        </div>
-                        <div>
-                          <p className="font-semibold">{service.name}</p>
-                          <p className="text-xs text-muted-foreground">{service.slug}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {service.isPriceOnRequest ? 'Sur devis' : service.price > 0 ? formatPrice(service.price) : 'Gratuit'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge variant={service.isActive ? 'success' : 'secondary'}>
-                        {service.isActive ? 'Actif' : 'Inactif'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-1">
-                        <Button asChild variant="ghost" size="icon">
-                          <Link to={`/admin/services/${service._id}/edit`} aria-label="Modifier">
-                            <Pencil className="h-4 w-4" />
-                          </Link>
-                        </Button>
-                        <Button variant="ghost" size="icon" className="text-destructive" onClick={() => handleDelete(service._id)} aria-label="Supprimer">
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </td>
+        <Reveal>
+          <DataPanel>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Service</th>
+                    <th className="px-4 py-3 font-semibold">Prix</th>
+                    <th className="px-4 py-3 font-semibold">Statut</th>
+                    <th className="px-4 py-3 text-right font-semibold">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {services.map((service) => (
+                    <tr
+                      key={service._id}
+                      className="group transition-colors hover:bg-primary/5"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted ring-1 ring-border transition-transform duration-300 group-hover:scale-105">
+                            {service.image ? (
+                              <img src={service.image} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <Briefcase className="h-4 w-4 text-primary" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold">{service.name}</p>
+                            <p className="truncate text-xs text-muted-foreground">/{service.slug}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-medium">
+                        {service.isPriceOnRequest
+                          ? 'Sur devis'
+                          : service.price > 0
+                            ? formatPrice(service.price)
+                            : 'Gratuit'}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge variant={service.isActive ? 'success' : 'secondary'}>
+                          {service.isActive ? 'Actif' : 'Inactif'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1 opacity-70 transition-opacity group-hover:opacity-100">
+                          <Button asChild variant="ghost" size="icon" aria-label="Modifier">
+                            <Link to={`/admin/services/${service._id}/edit`}>
+                              <Pencil className="h-4 w-4" />
+                            </Link>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            aria-label="Supprimer"
+                            onClick={() =>
+                              confirm.request({
+                                title: 'Supprimer ce service ?',
+                                description: `« ${service.name} » sera définitivement retiré du catalogue.`,
+                                confirmLabel: 'Supprimer',
+                                onConfirm: () => handleDelete(service),
+                              })
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </DataPanel>
+        </Reveal>
       )}
+
+      <ConfirmDialog {...confirm.dialogProps} />
     </div>
   );
 }

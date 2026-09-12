@@ -109,6 +109,7 @@ Oduc projet/
 - [x] Refonte de la page d'accueil (hero animé, marquee, services & produits en vedette, statistiques, témoignages)
 - [x] Toutes les pages publiques harmonisées (cartes, filtres, accordéon FAQ, formulaires)
 - [x] Tableau de bord admin animé (compteurs, barres de progression)
+- [x] Pages d'administration CRUD harmonisées (listes, filtres, formulaires, dialogue de confirmation)
 - [x] Palette de couleurs d'origine conservée à l'identique
 
 ### Données de démonstration (`npm run seed`)

@@ -1,9 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, Loader2, Upload } from 'lucide-react';
+import {
+  ArrowLeft,
+  Loader2,
+  Upload,
+  Briefcase,
+  Wallet,
+  AlignLeft,
+  ImageIcon,
+  Eye,
+  Save,
+  Check,
+} from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -11,6 +22,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Checkbox } from '@/components/ui/checkbox';
+import AdminPageHeader from '@/components/admin/AdminPageHeader';
+import FormSection from '@/components/admin/FormSection';
 
 const serviceSchema = z.object({
   name: z.string().min(2, 'Nom requis'),
@@ -30,6 +44,7 @@ export default function AdminServiceForm() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEdit);
   const [uploading, setUploading] = useState(false);
+  const fileRef = useRef(null);
 
   const {
     register,
@@ -37,8 +52,11 @@ export default function AdminServiceForm() {
     reset,
     setValue,
     watch,
-    formState: { errors },
-  } = useForm({ resolver: zodResolver(serviceSchema), defaultValues: { isActive: true } });
+    formState: { errors, isDirty },
+  } = useForm({
+    resolver: zodResolver(serviceSchema),
+    defaultValues: { isActive: true, isPriceOnRequest: false },
+  });
 
   const image = watch('image') || '';
   const isPriceOnRequest = watch('isPriceOnRequest') || false;
@@ -71,7 +89,7 @@ export default function AdminServiceForm() {
       const formData = new FormData();
       formData.append('image', file);
       const res = await api.post('/upload', formData);
-      setValue('image', res.data.data.url);
+      setValue('image', res.data.data.url, { shouldDirty: true });
       toast.success('Image téléversée');
     } catch (err) {
       toast.error('Upload impossible', err.message);
@@ -90,10 +108,10 @@ export default function AdminServiceForm() {
       };
       if (isEdit) {
         await api.put(`/services/${id}`, payload);
-        toast.success('Service mis à jour');
+        toast.success('Service mis à jour', data.name);
       } else {
         await api.post('/services', payload);
-        toast.success('Service créé');
+        toast.success('Service créé', data.name);
       }
       navigate('/admin/services');
     } catch (err) {
@@ -106,86 +124,183 @@ export default function AdminServiceForm() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-96 w-full rounded-2xl" />
+        <Skeleton className="h-24 rounded-2xl" />
+        <Skeleton className="h-72 rounded-2xl" />
+        <Skeleton className="h-48 rounded-2xl" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-3">
+    <div className="space-y-6 pb-4">
+      <Button asChild variant="ghost" size="sm" className="-ml-3 w-fit">
         <Link to="/admin/services">
-          <ArrowLeft className="mr-2 h-4 w-4" /> Retour
+          <ArrowLeft className="h-4 w-4" /> Retour aux services
         </Link>
       </Button>
-      <h1 className="text-2xl font-black">{isEdit ? 'Modifier le service' : 'Nouveau service'}</h1>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 rounded-2xl border border-border bg-background p-6 shadow-sm">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <Label>Nom *</Label>
-            <Input className="mt-1.5" {...register('name')} />
-            {errors.name && <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>}
+      <AdminPageHeader
+        icon={Briefcase}
+        title={isEdit ? 'Modifier le service' : 'Nouveau service'}
+        description={
+          isEdit
+            ? 'Mettez à jour les informations de cette prestation.'
+            : 'Décrivez la nouvelle prestation proposée à vos clients.'
+        }
+      />
+
+      <form onSubmit={handleSubmit(onSubmit)} className="mx-auto max-w-3xl space-y-5">
+        <FormSection
+          icon={Briefcase}
+          title="Informations principales"
+          description="Nom affiché sur le site et résumé court pour les cartes."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="svc-name">Nom *</Label>
+              <Input id="svc-name" className="mt-1.5" {...register('name')} />
+              {errors.name ? (
+                <p className="mt-1 text-xs text-destructive">{errors.name.message}</p>
+              ) : null}
+            </div>
+            <div>
+              <Label htmlFor="svc-short">Courte description</Label>
+              <Input
+                id="svc-short"
+                className="mt-1.5"
+                placeholder="Résumé en une phrase (optionnel)"
+                {...register('shortDescription')}
+              />
+            </div>
           </div>
-          <div>
-            <Label>Prix (FCFA)</Label>
-            <Input type="number" min="0" disabled={isPriceOnRequest} {...register('price')} />
-            {errors.price && <p className="mt-1 text-xs text-destructive">{errors.price.message}</p>}
+        </FormSection>
+
+        <FormSection
+          icon={Wallet}
+          title="Tarification"
+          description="Laissez vide ou cochez « sur devis » si le prix n’est pas fixe."
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <Label htmlFor="svc-price">Prix (FCFA)</Label>
+              <Input
+                id="svc-price"
+                type="number"
+                min="0"
+                className="mt-1.5"
+                disabled={isPriceOnRequest}
+                {...register('price')}
+              />
+              {errors.price ? (
+                <p className="mt-1 text-xs text-destructive">{errors.price.message}</p>
+              ) : null}
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          <input type="checkbox" id="isPriceOnRequest" {...register('isPriceOnRequest')} />
-          <Label htmlFor="isPriceOnRequest">Prix sur demande (sur devis)</Label>
-        </div>
+          <Checkbox
+            id="svc-onrequest"
+            label="Prix sur demande (sur devis)"
+            description="Aucun montant ne sera affiché publiquement."
+            {...register('isPriceOnRequest')}
+          />
+        </FormSection>
 
-        <div>
-          <Label>Courte description</Label>
-          <Input className="mt-1.5" {...register('shortDescription')} placeholder="Résumé en une phrase (optionnel)" />
-        </div>
-        <div>
-          <Label>Description *</Label>
-          <Textarea className="mt-1.5" rows={6} {...register('description')} />
-          {errors.description && <p className="mt-1 text-xs text-destructive">{errors.description.message}</p>}
-        </div>
+        <FormSection
+          icon={AlignLeft}
+          title="Description détaillée"
+          description="Présentez le déroulé et les bénéfices de la prestation."
+        >
+          <div>
+            <Label htmlFor="svc-description">Description *</Label>
+            <Textarea
+              id="svc-description"
+              className="mt-1.5"
+              rows={7}
+              placeholder="Décrivez la prestation, son déroulé, ses bénéfices…"
+              {...register('description')}
+            />
+            {errors.description ? (
+              <p className="mt-1 text-xs text-destructive">{errors.description.message}</p>
+            ) : null}
+          </div>
+        </FormSection>
 
-        <div>
-          <Label>Image</Label>
-          <div className="mt-1.5 flex items-start gap-4">
-            <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted">
+        <FormSection
+          icon={ImageIcon}
+          title="Visuel"
+          description="Format paysage recommandé (1200 × 675)."
+        >
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="grid h-28 w-44 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-muted">
               {image ? (
                 <img src={image} alt="" className="h-full w-full object-cover" />
               ) : (
-                <Upload className="h-6 w-6 text-muted-foreground" />
+                <ImageIcon className="h-6 w-6 text-muted-foreground" />
               )}
             </div>
             <div className="space-y-2">
-              <Button type="button" variant="outline" disabled={uploading}>
-                {uploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                <label className="cursor-pointer">
-                  {image ? 'Changer l\'image' : 'Téléverser'}
-                  <input type="file" accept="image/*" className="hidden" onChange={handleUpload} />
-                </label>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={uploading}
+                onClick={() => fileRef.current?.click()}
+              >
+                {uploading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4" />
+                )}
+                {image ? "Changer l'image" : 'Téléverser une image'}
               </Button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleUpload}
+              />
               <p className="text-xs text-muted-foreground">JPG, PNG ou WebP — max 5 Mo</p>
             </div>
           </div>
-        </div>
+        </FormSection>
 
-        <div className="flex items-center gap-2">
-          <input type="checkbox" id="isActive" {...register('isActive')} />
-          <Label htmlFor="isActive">Service actif (visible sur le site)</Label>
-        </div>
+        <FormSection
+          icon={Eye}
+          title="Publication"
+          description="Un service inactif reste invisible sur le site public."
+        >
+          <Checkbox
+            id="svc-active"
+            label="Service actif"
+            description="Visible immédiatement dans la section Services"
+            {...register('isActive')}
+          />
+        </FormSection>
 
-        <div className="flex justify-end gap-3 border-t border-border pt-5">
-          <Button type="button" variant="outline" onClick={() => navigate('/admin/services')}>
-            Annuler
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {isEdit ? 'Enregistrer' : 'Créer le service'}
-          </Button>
+        <div className="glass sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 px-4 py-3 shadow-soft">
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            {isDirty ? (
+              <>
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                Modifications non enregistrées
+              </>
+            ) : (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Aucune modification en attente
+              </>
+            )}
+          </p>
+
+          <div className="flex gap-3">
+            <Button type="button" variant="outline" onClick={() => navigate('/admin/services')}>
+              Annuler
+            </Button>
+            <Button type="submit" disabled={saving}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {isEdit ? 'Enregistrer' : 'Créer le service'}
+            </Button>
+          </div>
         </div>
       </form>
     </div>
