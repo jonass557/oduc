@@ -322,15 +322,32 @@ export default function HomePage() {
             </Reveal>
           </div>
 
-          <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {loading
-              ? [1, 2, 3].map((i) => <Skeleton key={i} className="h-72 rounded-2xl" />)
-              : servicesToShow.map((service, index) => (
-                  <Reveal key={service._id} delay={index * 100}>
-                    <ServiceCard service={service} />
-                  </Reveal>
-                ))}
-          </div>
+          {loading ? (
+            <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-72 rounded-2xl" />
+              ))}
+            </div>
+          ) : servicesToShow.length === 0 ? (
+            <div className="mt-12 rounded-2xl border border-border/70 bg-card p-12 text-center shadow-soft">
+              <Briefcase className="mx-auto h-10 w-10 text-muted-foreground" />
+              <p className="mt-3 font-semibold">Nos services arrivent bientôt</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Contactez-nous en attendant pour discuter de votre projet.
+              </p>
+              <Button asChild variant="outline" className="mt-5">
+                <Link to="/contact">Nous contacter</Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {servicesToShow.map((service, index) => (
+                <Reveal key={service._id} delay={index * 100}>
+                  <ServiceCard service={service} />
+                </Reveal>
+              ))}
+            </div>
+          )}
         </div>
       </section>
 
