@@ -20,6 +20,7 @@ import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/toast';
 import api from '@/lib/api';
+import { assetUrl } from '@/lib/assetUrl';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -340,7 +341,7 @@ export default function CheckoutPage() {
                 <div key={item.product} className="flex items-center gap-3 text-sm">
                   <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted">
                     {item.image ? (
-                      <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                      <img src={assetUrl(item.image)} alt={item.name} className="h-full w-full object-cover" />
                     ) : (
                       <ShoppingCart className="h-4 w-4 text-primary" />
                     )}

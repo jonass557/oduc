@@ -17,6 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import Reveal from '@/components/Reveal';
 import ServiceCard from '@/components/ServiceCard';
 import { formatPrice } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER || '';
 
@@ -146,7 +147,7 @@ export default function ServiceDetailPage() {
             <div className="animate-slide-right overflow-hidden rounded-3xl border border-border/70 bg-muted shadow-brand">
               {service.image ? (
                 <img
-                  src={service.image}
+                  src={assetUrl(service.image)}
                   alt={service.name}
                   className="h-full w-full object-cover transition-transform duration-700 hover:scale-105"
                 />

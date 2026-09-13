@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Store } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { formatPrice } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 export default function ProductCard({ product }) {
   const discount =
@@ -15,7 +16,7 @@ export default function ProductCard({ product }) {
         <div className="relative aspect-square overflow-hidden bg-muted">
           {product.image ? (
             <img
-              src={product.image}
+              src={assetUrl(product.image)}
               alt={product.name}
               loading="lazy"
               className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"

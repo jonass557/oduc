@@ -14,6 +14,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import Reveal from '@/components/Reveal';
 import useConfirm from '@/hooks/useConfirm';
 import { formatPrice } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 export default function AdminServices() {
   const toast = useToast();
@@ -108,7 +109,7 @@ export default function AdminServices() {
                         <div className="flex items-center gap-3">
                           <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted ring-1 ring-border transition-transform duration-300 group-hover:scale-105">
                             {service.image ? (
-                              <img src={service.image} alt="" className="h-full w-full object-cover" />
+                              <img src={assetUrl(service.image)} alt="" className="h-full w-full object-cover" />
                             ) : (
                               <Briefcase className="h-4 w-4 text-primary" />
                             )}

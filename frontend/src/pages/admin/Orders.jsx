@@ -18,6 +18,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_META,
 } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 /** Progression logique d'une commande (hors annulation). */
 const FLOW = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
@@ -241,7 +242,7 @@ export default function AdminOrders() {
                     >
                       {item.image ? (
                         <img
-                          src={item.image}
+                          src={assetUrl(item.image)}
                           alt=""
                           className="h-6 w-6 shrink-0 rounded-md object-cover"
                         />

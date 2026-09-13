@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import Reveal from '@/components/Reveal';
 import { formatPrice } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 export default function CartPage() {
   const { items, count, subtotal, updateQuantity, removeItem, clearCart } = useCart();
@@ -65,7 +66,7 @@ export default function CartPage() {
               <Link to={`/boutique/${item.slug}`} className="shrink-0">
                 <div className="grid h-24 w-24 overflow-hidden rounded-xl bg-muted">
                   {item.image ? (
-                    <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+                    <img src={assetUrl(item.image)} alt={item.name} className="h-full w-full object-cover" />
                   ) : (
                     <div className="grid place-items-center">
                       <Store className="h-7 w-7 text-primary" />

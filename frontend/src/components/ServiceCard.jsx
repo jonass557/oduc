@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Briefcase } from 'lucide-react';
 import { formatPrice } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 export default function ServiceCard({ service }) {
   const priceLabel = service.isPriceOnRequest
@@ -15,7 +16,7 @@ export default function ServiceCard({ service }) {
         <div className="relative aspect-[16/10] overflow-hidden bg-muted">
           {service.image ? (
             <img
-              src={service.image}
+              src={assetUrl(service.image)}
               alt={service.name}
               loading="lazy"
               className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"

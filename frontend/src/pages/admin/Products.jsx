@@ -14,6 +14,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import Reveal from '@/components/Reveal';
 import useConfirm from '@/hooks/useConfirm';
 import { formatPrice } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 export default function AdminProducts() {
   const toast = useToast();
@@ -151,7 +152,7 @@ export default function AdminProducts() {
                 <div className="relative aspect-square overflow-hidden bg-muted">
                   {product.image ? (
                     <img
-                      src={product.image}
+                      src={assetUrl(product.image)}
                       alt={product.name}
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />

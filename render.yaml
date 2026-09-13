@@ -1,0 +1,71 @@
+# =============================================================================
+#  Oduc — Blueprint Render (API backend)
+#  Render lit ce fichier automatiquement s'il se trouve à la RACINE du dépôt.
+#  Dashboard > New > Blueprint > sélectionner le dépôt GitHub « oduc ».
+#
+#  ⚠ Les valeurs marquées `sync: false` ne sont PAS dans le dépôt : Render les
+#    demande à la création du service, puis les conserve dans Environment.
+#    Il faut donc les saisir une fois dans le dashboard.
+# =============================================================================
+
+services:
+  - type: web
+    name: oduc-api
+    runtime: node
+    plan: free
+    region: frankfurt # le plus proche de l'Afrique de l'Ouest / Europe
+    branch: main
+    autoDeploy: true
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+
+    envVars:
+      # --- Runtime ---------------------------------------------------------
+      # Ne PAS définir PORT : Render l'injecte lui-même.
+      - key: NODE_VERSION
+        value: '22.17.0'
+      - key: NODE_ENV
+        value: production
+
+      # --- Base de données (à saisir dans le dashboard) --------------------
+      - key: MONGODB_URI
+        sync: false
+
+      # --- URLs publiques --------------------------------------------------
+      # BACKEND_URL = l'URL publique de CE service, ex.
+      #   https://oduc-api.onrender.com
+      # Elle sert à renvoyer des URL d'images absolues au frontend.
+      - key: BACKEND_URL
+        sync: false
+
+      # --- CORS ------------------------------------------------------------
+      # Origines autorisées, séparées par des virgules, ex.
+      #   https://oduc.vercel.app,https://oduc-git-main-tonpseudo.vercel.app
+      - key: FRONTEND_URL
+        sync: false
+
+      # --- JWT -------------------------------------------------------------
+      # `generateValue` : Render génère un secret aléatoire à la création.
+      # Pour le changer plus tard, il faut le saisir manuellement.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 7d
+
+      # --- Cloudinary (stockage persistant des images) ---------------------
+      # ⚠ Indispensable : sans ces clés, les images uploadées vont sur le
+      #   disque local, effacé à chaque redéploiement.
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        value: oduc
+
+      # --- Divers ----------------------------------------------------------
+      - key: WHATSAPP_NUMBER
+        value: '225680404921'

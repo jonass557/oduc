@@ -48,6 +48,8 @@ Oduc projet/
 │   ├── vite.config.js
 │   └── .env.example
 ├── PLAN_DE_TRAVAIL.md         # plan du projet et suivi des étapes
+├── DEPLOIEMENT.md             # guide de déploiement Render + Vercel
+├── render.yaml                # Blueprint Render (API backend)
 └── oduc.jpg                   # référence de la charte graphique
 ```
 
@@ -94,14 +96,22 @@ VITE_API_TARGET=http://localhost:5001 npm run dev
 | `JWT_SECRET` | Clé de signature des jetons |
 | `JWT_EXPIRES_IN` | Durée de vie des jetons |
 | `NODE_ENV` | `development` / `production` |
-| `CLOUDINARY_*` | Identifiants Cloudinary (optionnel) |
+| `BACKEND_URL` | URL publique du backend (construit les URL absolues des images) |
+| `UPLOADS_BASE_URL` | Base des images locales (défaut : `${BACKEND_URL}/uploads`) |
+| `CLOUDINARY_CLOUD_NAME` / `_API_KEY` / `_API_SECRET` | Identifiants Cloudinary (recommandé en production) |
+| `CLOUDINARY_FOLDER` | Dossier Cloudinary cible (défaut `oduc`) |
 | `WHATSAPP_NUMBER` | Numéro affiché sur le site |
+
+`FRONTEND_URL` accepte plusieurs origines séparées par des virgules, et les
+domaines de prévisualisation `https://oduc-*.vercel.app` sont autorisés
+automatiquement.
 
 `frontend/.env` (voir `frontend/.env.example`) :
 
 | Variable | Rôle |
 |----------|------|
 | `VITE_API_URL` | URL de l'API (défaut `/api`, proxifié en dev) |
+| `VITE_MEDIA_URL` | Origine des images (défaut : déduite de `VITE_API_URL`) |
 | `VITE_WHATSAPP_NUMBER` | Numéro WhatsApp côté client |
 
 > Le fichier `.env` n'est jamais versionné. Seuls les `.env.example` le sont,
@@ -161,6 +171,16 @@ Contenu généré :
 | `npm run dev` | Serveur de développement Vite |
 | `npm run build` | Build de production |
 | `npm run preview` | Prévisualise le build |
+
+---
+
+## Déploiement
+
+Le projet est prêt pour un déploiement **Render** (backend) + **Vercel** (frontend) :
+
+- `render.yaml` — Blueprint Render (build, start, health check, variables)
+- `frontend/vercel.json` — configuration SPA (rewrites, cache, en-têtes)
+- `DEPLOIEMENT.md` — **guide pas à pas complet** (Atlas, Cloudinary, Render, Vercel, dépannage)
 
 ---
 

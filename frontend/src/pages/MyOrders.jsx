@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import Reveal from '@/components/Reveal';
 import { formatDateTime, formatPrice, ORDER_STATUS_META, PAYMENT_METHOD_LABELS } from '@/lib/utils';
 import { cn } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 const FLOW = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
 
@@ -141,7 +142,7 @@ export default function MyOrdersPage() {
                       >
                         {item.image && (
                           <img
-                            src={item.image}
+                            src={assetUrl(item.image)}
                             alt=""
                             className="h-7 w-7 rounded-lg object-cover"
                             loading="lazy"

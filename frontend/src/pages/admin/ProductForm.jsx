@@ -26,6 +26,7 @@ import { Select } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import FormSection from '@/components/admin/FormSection';
+import { assetUrl } from '@/lib/assetUrl';
 
 const productSchema = z.object({
   name: z.string().min(2, 'Nom requis'),
@@ -278,7 +279,7 @@ export default function AdminProductForm() {
           <div className="flex flex-wrap items-start gap-4">
             <div className="grid h-32 w-32 shrink-0 place-items-center overflow-hidden rounded-xl border border-border bg-muted">
               {image ? (
-                <img src={image} alt="" className="h-full w-full object-cover" />
+                <img src={assetUrl(image)} alt="" className="h-full w-full object-cover" />
               ) : (
                 <ImageIcon className="h-6 w-6 text-muted-foreground" />
               )}

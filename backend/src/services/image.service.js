@@ -14,18 +14,33 @@ cloudinary.config({
   secure: true,
 });
 
-export const getUploadsBaseUrl = () =>
-  process.env.UPLOADS_BASE_URL || `${process.env.BACKEND_URL || 'http://localhost:5000'}/uploads`;
+/** Dossier Cloudinary cible (par défaut : « oduc »). */
+export const getCloudinaryFolder = () => process.env.CLOUDINARY_FOLDER || 'oduc';
 
+/** Base absolue des images servies localement, sans slash final. */
+export const getUploadsBaseUrl = () =>
+  (process.env.UPLOADS_BASE_URL || `${process.env.BACKEND_URL || 'http://localhost:5000'}/uploads`).replace(/\/+$/, '');
+
+/**
+ * Transforme une valeur d'image en URL exploitable par le navigateur.
+ *  - URL absolue (http/https) ou data:  -> inchangée
+ *  - chemin déjà préfixé (« /uploads/seed/x.svg ») -> réécrit sur la base absolue
+ *  - simple nom de fichier (« x.svg »)  -> ajouté à la base
+ * Indispensable quand le frontend est hébergé sur un autre domaine que l'API.
+ */
 export const toUploadsUrl = (filename) => {
   if (!filename) return '';
-  if (/^https?:\/\//.test(filename)) return filename;
-  return `${getUploadsBaseUrl()}/${filename}`;
+  const value = String(filename).trim();
+  if (!value) return '';
+  if (/^(https?:)?\/\//i.test(value) || value.startsWith('data:') || value.startsWith('blob:')) return value;
+  const base = getUploadsBaseUrl();
+  if (value.startsWith('/uploads/')) return `${base}${value.slice('/uploads'.length)}`;
+  return `${base}/${value.replace(/^\/+/, '')}`;
 };
 
 export const uploadsDir = () => path.join(__dirname, '../../uploads');
 
-export const uploadBufferToCloudinary = (buffer, folder = 'oduc', mimetype = 'image') =>
+export const uploadBufferToCloudinary = (buffer, folder = getCloudinaryFolder(), mimetype = 'image') =>
   new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       { folder, resource_type: 'auto', allowed_formats: ['jpg', 'png', 'webp', 'gif'] },
@@ -36,6 +51,7 @@ export const uploadBufferToCloudinary = (buffer, folder = 'oduc', mimetype = 'im
 
 export default {
   getUploadsBaseUrl,
+  getCloudinaryFolder,
   toUploadsUrl,
   uploadsDir,
   uploadBufferToCloudinary,

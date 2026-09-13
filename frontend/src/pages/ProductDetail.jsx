@@ -22,6 +22,7 @@ import { useCart } from '@/contexts/CartContext';
 import Reveal from '@/components/Reveal';
 import ProductCard from '@/components/ProductCard';
 import { formatPrice } from '@/lib/utils';
+import { assetUrl } from '@/lib/assetUrl';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
@@ -91,7 +92,7 @@ export default function ProductDetailPage() {
   }
 
   const outOfStock = product.stock <= 0;
-  const images = product.images?.length ? product.images : product.image ? [product.image] : [];
+  const images = (product.images?.length ? product.images : product.image ? [product.image] : []).map(assetUrl);
   const discount =
     product.compareAtPrice > product.price
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
