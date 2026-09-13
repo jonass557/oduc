@@ -3,7 +3,11 @@ node_modules/
 
 # Builds
 dist/
+dist-*/
 build/
+
+# Scripts de vérification jetables
+backend/_*.mjs
 
 # Variables d'environnement (secrets)
 .env
@@ -19,6 +23,10 @@ backend/test_dep.mjs
 backend/test_imports.mjs
 backend/test_mongodb.cjs
 backend/test_require.cjs
+
+# Scripts de diagnostic contenant des identifiants de connexion en clair
+backend/scripts/checkAtlas.mjs
+backend/scripts/debugUser.mjs
 
 # Système et éditeurs
 .DS_Store
