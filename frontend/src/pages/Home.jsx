@@ -15,6 +15,7 @@ import {
   CreditCard,
   Quote,
   Loader2,
+  Ticket as TicketIcon,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -182,6 +183,12 @@ export default function HomePage() {
                 <Link to="/boutique">
                   <Store className="h-4 w-4" />
                   Explorer la boutique
+                </Link>
+              </Button>
+              <Button asChild size="lg" variant="secondary" className="group">
+                <Link to="/billetterie">
+                  <TicketIcon className="h-4 w-4" />
+                  Billetterie Concert
                 </Link>
               </Button>
             </div>

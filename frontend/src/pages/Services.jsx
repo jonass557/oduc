@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Briefcase, Search, Loader2, Sparkles, MessageCircle } from 'lucide-react';
 import api from '@/lib/api';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,6 +13,8 @@ import Reveal from '@/components/Reveal';
 const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER || '';
 
 export default function ServicesPage() {
+  const { site } = useSiteSettings();
+  const whatsappNumber = site.whatsappNumber || WHATSAPP_NUMBER;
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -45,8 +48,8 @@ export default function ServicesPage() {
     );
   }, [services, query]);
 
-  const whatsappHref = WHATSAPP_NUMBER
-    ? `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Bonjour Oduc, j’aimerais un devis.')}`
+  const whatsappHref = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Bonjour Oduc, j’aimerais un devis.')}`
     : '/contact';
 
   return (

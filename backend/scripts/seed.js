@@ -7,6 +7,9 @@ import Service from '../src/models/Service.model.js';
 import Product from '../src/models/Product.model.js';
 import Order from '../src/models/Order.model.js';
 import ContactMessage from '../src/models/ContactMessage.model.js';
+import ConcertBanner from '../src/models/ConcertBanner.model.js';
+import Ticket from '../src/models/Ticket.model.js';
+import Setting from '../src/models/Setting.model.js';
 import { generateImages, slugify } from './seedImages.js';
 
 /* -------------------------------------------------------------------------- */
@@ -675,9 +678,278 @@ const CONTACT_MESSAGES = [
   },
 ];
 
+const CONCERT_BANNERS = [
+  {
+    title: 'Grand Concert Oduc Live 2026',
+    subtitle:
+      'Une soirée musicale exceptionnelle réunissant les meilleurs artistes live sur la grande scène d’Abidjan. Réservez vos places dès maintenant.',
+    eventDate: 'Samedi 20 Décembre 2026 · 20h00',
+    venue: 'Palais de la Culture, Treichville — Abidjan',
+    fileType: 'image',
+    ctaText: 'Réserver mon billet',
+    isPublished: true,
+    order: 1,
+  },
+  {
+    title: 'Pass VIP & Carré Or — Places Limitées',
+    subtitle:
+      'Profitez d’un accès prioritaire, d’un accueil personnalisé en espace lounge et d’une vue privilégiée face à la scène.',
+    eventDate: 'Samedi 20 Décembre 2026 · Ouverture des portes 18h30',
+    venue: 'Palais de la Culture, Abidjan',
+    fileType: 'image',
+    ctaText: 'Voir les Pass VIP',
+    isPublished: true,
+    order: 2,
+  },
+  {
+    title: 'Billetterie Officielle — Paiement Mobile',
+    subtitle:
+      'Achetez vos billets en quelques secondes par Mobile Money ou Ikeepay et recevez immédiatement votre code e-ticket.',
+    eventDate: 'Disponible 24h/24 en ligne',
+    venue: 'E-Ticket instantané sur votre Dashboard',
+    fileType: 'image',
+    ctaText: 'Acheter un billet',
+    isPublished: true,
+    order: 3,
+  },
+];
+
+const TICKETS = [
+  {
+    title: 'Pass Early Bird — Concert Oduc Live',
+    concertTitle: 'Grand Concert Oduc Live 2026',
+    tier: 'Early Bird',
+    eventDate: 'Samedi 20 Décembre 2026 · 20h00',
+    venue: 'Palais de la Culture, Abidjan',
+    price: 5000,
+    quantity: 150,
+    description:
+      'Tarif promotionnel d’ouverture donnant accès à la grande salle du concert. Places limitées.',
+    isPublished: true,
+  },
+  {
+    title: 'Pass Standard — Concert Oduc Live',
+    concertTitle: 'Grand Concert Oduc Live 2026',
+    tier: 'Standard',
+    eventDate: 'Samedi 20 Décembre 2026 · 20h00',
+    venue: 'Palais de la Culture, Abidjan',
+    price: 10000,
+    quantity: 250,
+    description:
+      'Accès complet à la fosse et aux gradins pour vivre toute l’ambiance du Grand Concert Oduc Live.',
+    isPublished: true,
+  },
+  {
+    title: 'Pass VIP Lounge — Concert Oduc Live',
+    concertTitle: 'Grand Concert Oduc Live 2026',
+    tier: 'VIP',
+    eventDate: 'Samedi 20 Décembre 2026 · 20h00',
+    venue: 'Palais de la Culture, Abidjan',
+    price: 25000,
+    quantity: 60,
+    description:
+      'Entrée coupe-file, placement privilégié face scène, accès au salon VIP et rafraîchissement offert.',
+    isPublished: true,
+  },
+  {
+    title: 'Pass VVIP Backstage — Concert Oduc Live',
+    concertTitle: 'Grand Concert Oduc Live 2026',
+    tier: 'VVIP',
+    eventDate: 'Samedi 20 Décembre 2026 · 20h00',
+    venue: 'Palais de la Culture, Abidjan',
+    price: 50000,
+    quantity: 20,
+    description:
+      'Expérience premium : accès backstage, loge privée, rencontre avec les artistes et service dédié.',
+    isPublished: true,
+  },
+];
+
 /* -------------------------------------------------------------------------- */
 /*  Exécution                                                                  */
 /* -------------------------------------------------------------------------- */
+
+const ensureSeedAssets = () =>
+  generateImages({
+    products: PRODUCTS,
+    services: SERVICES,
+    banners: CONCERT_BANNERS,
+    tickets: TICKETS,
+  });
+
+const seedData = async ({ onlyConcert = false } = {}) => {
+  const images = ensureSeedAssets();
+  console.log(
+    `[Seed] Visuels générés : ${images.products + images.services + images.banners + images.tickets} (${images.dir})`
+  );
+
+  if (!onlyConcert) {
+    /* ------------------------------- Utilisateurs ------------------------------ */
+    const existingUsers = await User.countDocuments();
+    if (existingUsers === 0) {
+      await User.create(ADMIN);
+      console.log(`[Seed] Admin créé : ${ADMIN.email} / ${ADMIN.password}`);
+    } else {
+      const admin = await User.findOne({ email: ADMIN.email });
+      if (!admin) {
+        await User.create(ADMIN);
+        console.log(`[Seed] Admin créé : ${ADMIN.email} / ${ADMIN.password}`);
+      }
+    }
+
+    const userMap = new Map();
+    for (const demo of USERS) {
+      let user = await User.findOne({ email: demo.email });
+      if (!user) {
+        user = await User.create(demo);
+      }
+      userMap.set(demo.email, user._id);
+    }
+
+    /* -------------------------------- Catégories ------------------------------- */
+    const categoryMap = new Map();
+    for (const cat of CATEGORIES) {
+      const existing = await Category.findOne({ name: cat.name });
+      const doc = existing || (await Category.create(cat));
+      categoryMap.set(cat.name, doc._id);
+    }
+
+    /* --------------------------------- Services -------------------------------- */
+    let servicesCreated = 0;
+    for (const service of SERVICES) {
+      const existing = await Service.findOne({ slug: slugify(service.name) });
+      if (!existing) {
+        await Service.create(service);
+        servicesCreated += 1;
+      }
+    }
+    console.log(`[Seed] Services : ${servicesCreated} créés / ${SERVICES.length} au total`);
+
+    /* --------------------------------- Produits -------------------------------- */
+    let productsCreated = 0;
+    for (const product of PRODUCTS) {
+      const { category, ...rest } = product;
+      const existing = await Product.findOne({ sku: product.sku });
+      if (!existing) {
+        await Product.create({ ...rest, category: categoryMap.get(category) });
+        productsCreated += 1;
+      }
+    }
+    console.log(`[Seed] Produits : ${productsCreated} créés / ${PRODUCTS.length} au total`);
+
+    const productMap = new Map();
+    const allProducts = await Product.find({ sku: { $in: PRODUCTS.map((p) => p.sku) } });
+    for (const doc of allProducts) productMap.set(doc.sku, doc);
+
+    /* -------------------------------- Commandes -------------------------------- */
+    for (const order of ORDERS) {
+      const existing = await Order.findOne({ orderNumber: order.orderNumber });
+      if (existing) continue;
+
+      const items = order.items
+        .map(({ sku, quantity }) => {
+          const product = productMap.get(sku);
+          if (!product) return null;
+          return {
+            product: product._id,
+            name: product.name,
+            price: product.price,
+            quantity,
+            image: product.image || '',
+          };
+        })
+        .filter(Boolean);
+
+      if (items.length === 0) continue;
+
+      const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+
+      await Order.create({
+        orderNumber: order.orderNumber,
+        user: order.userEmail ? userMap.get(order.userEmail) || null : null,
+        customer: order.customer,
+        items,
+        subtotal,
+        shippingFee: order.shippingFee,
+        total: subtotal + order.shippingFee,
+        status: order.status,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        mtnPhone: order.mtnPhone,
+      });
+    }
+
+    /* ---------------------------- Messages de contact -------------------------- */
+    for (const message of CONTACT_MESSAGES) {
+      const existing = await ContactMessage.findOne({ email: message.email, subject: message.subject });
+      if (!existing) {
+        await ContactMessage.create(message);
+      }
+    }
+  }
+
+  /* --------------------------- Bannières & Billets --------------------------- */
+  let bannersCreated = 0;
+  for (const banner of CONCERT_BANNERS) {
+    const existing = await ConcertBanner.findOne({ title: banner.title });
+    if (!existing) {
+      await ConcertBanner.create(banner);
+      bannersCreated += 1;
+    }
+  }
+
+  let ticketsCreated = 0;
+  for (const ticket of TICKETS) {
+    const existing = await Ticket.findOne({ title: ticket.title });
+    if (!existing) {
+      await Ticket.create(ticket);
+      ticketsCreated += 1;
+    }
+  }
+
+  await Setting.findOneAndUpdate(
+    { key: 'global' },
+    {
+      $set: {
+        'seedMeta.initialSeeded': true,
+        'seedMeta.concertSeeded': true,
+      },
+    },
+    { upsert: true }
+  );
+
+  console.log(
+    `[Seed] Bannières concert : ${bannersCreated} créées · Billets : ${ticketsCreated} créés`
+  );
+};
+
+const ensureDatabaseBootstrapped = async () => {
+  ensureSeedAssets();
+  const [userCount, setting] = await Promise.all([
+    User.countDocuments(),
+    Setting.findOne({ key: 'global' }).lean(),
+  ]);
+
+  if (userCount === 0 && !setting?.seedMeta?.initialSeeded) {
+    console.log('[Bootstrap] Base vide détectée — injection des données initiales…');
+    await seedData({ onlyConcert: false });
+  } else if (!setting?.seedMeta?.concertSeeded) {
+    const [bannerCount, ticketCount] = await Promise.all([
+      ConcertBanner.countDocuments(),
+      Ticket.countDocuments(),
+    ]);
+    if (bannerCount === 0 && ticketCount === 0) {
+      console.log('[Bootstrap] Injection initiale des bannières et billets de concert…');
+      await seedData({ onlyConcert: true });
+    } else {
+      await Setting.findOneAndUpdate(
+        { key: 'global' },
+        { $set: { 'seedMeta.concertSeeded': true } },
+        { upsert: true }
+      );
+    }
+  }
+};
 
 const run = async () => {
   const mongoUri = process.env.MONGODB_URI;
@@ -689,123 +961,7 @@ const run = async () => {
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 30000 });
   console.log(`[Seed] Connecté : ${mongoose.connection.host}`);
 
-  const images = generateImages({ products: PRODUCTS, services: SERVICES });
-  console.log(
-    `[Seed] Visuels générés : ${images.products + images.services} (${images.dir})`
-  );
-
-  /* ------------------------------- Utilisateurs ------------------------------ */
-  const existingUsers = await User.countDocuments();
-  if (existingUsers === 0) {
-    await User.create(ADMIN);
-    console.log(`[Seed] Admin créé : ${ADMIN.email} / ${ADMIN.password}`);
-  } else {
-    const admin = await User.findOne({ email: ADMIN.email });
-    if (!admin) {
-      await User.create(ADMIN);
-      console.log(`[Seed] Admin créé : ${ADMIN.email} / ${ADMIN.password}`);
-    } else {
-      console.log('[Seed] Admin déjà présent.');
-    }
-  }
-
-  const userMap = new Map();
-  for (const demo of USERS) {
-    let user = await User.findOne({ email: demo.email });
-    if (!user) {
-      user = await User.create(demo);
-    }
-    userMap.set(demo.email, user._id);
-  }
-  console.log(`[Seed] Clients de démonstration : ${USERS.length} (mot de passe : client123456)`);
-
-  /* -------------------------------- Catégories ------------------------------- */
-  const categoryMap = new Map();
-  for (const cat of CATEGORIES) {
-    const existing = await Category.findOne({ name: cat.name });
-    const doc = existing || (await Category.create(cat));
-    categoryMap.set(cat.name, doc._id);
-  }
-  console.log(`[Seed] Catégories : ${categoryMap.size}`);
-
-  /* --------------------------------- Services -------------------------------- */
-  let servicesCreated = 0;
-  for (const service of SERVICES) {
-    const existing = await Service.findOne({ slug: slugify(service.name) });
-    if (!existing) {
-      await Service.create(service);
-      servicesCreated += 1;
-    }
-  }
-  console.log(`[Seed] Services : ${servicesCreated} créés / ${SERVICES.length} au total`);
-
-  /* --------------------------------- Produits -------------------------------- */
-  let productsCreated = 0;
-  for (const product of PRODUCTS) {
-    const { category, ...rest } = product;
-    const existing = await Product.findOne({ sku: product.sku });
-    if (!existing) {
-      await Product.create({ ...rest, category: categoryMap.get(category) });
-      productsCreated += 1;
-    }
-  }
-  console.log(`[Seed] Produits : ${productsCreated} créés / ${PRODUCTS.length} au total`);
-
-  const productMap = new Map();
-  const allProducts = await Product.find({ sku: { $in: PRODUCTS.map((p) => p.sku) } });
-  for (const doc of allProducts) productMap.set(doc.sku, doc);
-
-  /* -------------------------------- Commandes -------------------------------- */
-  let ordersCreated = 0;
-  for (const order of ORDERS) {
-    const existing = await Order.findOne({ orderNumber: order.orderNumber });
-    if (existing) continue;
-
-    const items = order.items
-      .map(({ sku, quantity }) => {
-        const product = productMap.get(sku);
-        if (!product) return null;
-        return {
-          product: product._id,
-          name: product.name,
-          price: product.price,
-          quantity,
-          image: product.image || '',
-        };
-      })
-      .filter(Boolean);
-
-    if (items.length === 0) continue;
-
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-
-    await Order.create({
-      orderNumber: order.orderNumber,
-      user: order.userEmail ? userMap.get(order.userEmail) || null : null,
-      customer: order.customer,
-      items,
-      subtotal,
-      shippingFee: order.shippingFee,
-      total: subtotal + order.shippingFee,
-      status: order.status,
-      paymentMethod: order.paymentMethod,
-      paymentStatus: order.paymentStatus,
-      mtnPhone: order.mtnPhone,
-    });
-    ordersCreated += 1;
-  }
-  console.log(`[Seed] Commandes : ${ordersCreated} créées / ${ORDERS.length} au total`);
-
-  /* ---------------------------- Messages de contact -------------------------- */
-  let messagesCreated = 0;
-  for (const message of CONTACT_MESSAGES) {
-    const existing = await ContactMessage.findOne({ email: message.email, subject: message.subject });
-    if (!existing) {
-      await ContactMessage.create(message);
-      messagesCreated += 1;
-    }
-  }
-  console.log(`[Seed] Messages de contact : ${messagesCreated} créés / ${CONTACT_MESSAGES.length} au total`);
+  await seedData({ onlyConcert: false });
 
   const summary = await Promise.all([
     User.countDocuments(),
@@ -814,10 +970,13 @@ const run = async () => {
     Product.countDocuments(),
     Order.countDocuments(),
     ContactMessage.countDocuments(),
+    ConcertBanner.countDocuments(),
+    Ticket.countDocuments(),
   ]);
   console.log(
     `[Seed] Base — utilisateurs: ${summary[0]}, catégories: ${summary[1]}, services: ${summary[2]}, ` +
-      `produits: ${summary[3]}, commandes: ${summary[4]}, messages: ${summary[5]}`
+      `produits: ${summary[3]}, commandes: ${summary[4]}, messages: ${summary[5]}, ` +
+      `bannières: ${summary[6]}, billets: ${summary[7]}`
   );
 
   await mongoose.disconnect();
@@ -840,5 +999,19 @@ if (isMain) {
   });
 }
 
-export { run, ADMIN, USERS, CATEGORIES, SERVICES, PRODUCTS, ORDERS, CONTACT_MESSAGES };
+export {
+  run,
+  seedData,
+  ensureSeedAssets,
+  ensureDatabaseBootstrapped,
+  ADMIN,
+  USERS,
+  CATEGORIES,
+  SERVICES,
+  PRODUCTS,
+  ORDERS,
+  CONTACT_MESSAGES,
+  CONCERT_BANNERS,
+  TICKETS,
+};
 

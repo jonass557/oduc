@@ -10,13 +10,14 @@ import {
   Truck,
   Store,
 } from 'lucide-react';
-
-const WHATSAPP_NUMBER = import.meta.env.VITE_WHATSAPP_NUMBER || '';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
+import { assetUrl } from '@/lib/assetUrl';
 
 const NAV_LINKS = [
   { label: 'Accueil', to: '/' },
   { label: 'Services', to: '/services' },
   { label: 'Boutique', to: '/boutique' },
+  { label: 'Billetterie', to: '/billetterie' },
   { label: 'À propos', to: '/a-propos' },
   { label: 'FAQ', to: '/faq' },
   { label: 'Contact', to: '/contact' },
@@ -30,8 +31,14 @@ const SERVICE_LINKS = [
 ];
 
 export default function Footer() {
-  const whatsappHref = WHATSAPP_NUMBER
-    ? `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Bonjour Oduc, j’aimerais un renseignement.')}`
+  const { site } = useSiteSettings();
+  const whatsappNumber = site.whatsappNumber || '';
+  const contactEmail = site.contactEmail || 'contact@oduc.com';
+  const address = site.address || 'Abidjan, Côte d’Ivoire';
+  const hours = site.hours || 'Lun – Sam : 8h – 18h';
+
+  const whatsappHref = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent('Bonjour Oduc, j’aimerais un renseignement.')}`
     : '/contact';
 
   return (
@@ -43,27 +50,37 @@ export default function Footer() {
       <div className="container relative grid gap-10 py-16 md:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-4">
           <Link to="/" className="group flex items-center gap-2.5">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-brand transition-transform duration-300 group-hover:scale-105">
-              <Briefcase className="h-5 w-5" />
-            </span>
-            <span className="text-xl font-black tracking-tight">Oduc</span>
+            {site.logoUrl ? (
+              <img
+                src={assetUrl(site.logoUrl)}
+                alt="Oduc"
+                className="h-10 w-auto max-w-[150px] rounded-lg bg-white/10 object-contain p-1 transition-transform duration-300 group-hover:scale-105"
+              />
+            ) : (
+              <>
+                <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-brand transition-transform duration-300 group-hover:scale-105">
+                  <Briefcase className="h-5 w-5" />
+                </span>
+                <span className="text-xl font-black tracking-tight">Oduc</span>
+              </>
+            )}
           </Link>
           <p className="max-w-xs text-sm leading-relaxed text-brand-100/80">
-            Services professionnels et boutique en ligne. Qualité, confiance et proximité, à chaque
-            commande comme à chaque projet.
+            Services professionnels, boutique en ligne et billetterie officielle. Qualité, confiance
+            et proximité.
           </p>
           <div className="flex gap-2.5">
             <a
               href={whatsappHref}
-              target="_blank"
-              rel="noreferrer"
+              target={whatsappNumber ? '_blank' : undefined}
+              rel={whatsappNumber ? 'noreferrer' : undefined}
               aria-label="WhatsApp"
               className="grid h-10 w-10 place-items-center rounded-xl bg-white/10 text-white transition-all duration-300 hover:-translate-y-1 hover:bg-brand-500"
             >
               <MessageCircle className="h-4 w-4" />
             </a>
             <a
-              href="mailto:contact@oduc.com"
+              href={`mailto:${contactEmail}`}
               aria-label="Email"
               className="grid h-10 w-10 place-items-center rounded-xl bg-white/10 text-white transition-all duration-300 hover:-translate-y-1 hover:bg-brand-500"
             >
@@ -118,23 +135,23 @@ export default function Footer() {
           <ul className="mt-4 space-y-3 text-sm text-brand-100/80">
             <li className="flex items-start gap-2.5">
               <Mail className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-              <a href="mailto:contact@oduc.com" className="transition-colors hover:text-accent">
-                contact@oduc.com
+              <a href={`mailto:${contactEmail}`} className="transition-colors hover:text-accent">
+                {contactEmail}
               </a>
             </li>
             <li className="flex items-start gap-2.5">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-              Abidjan, Côte d’Ivoire
+              {address}
             </li>
             <li className="flex items-start gap-2.5">
               <Clock className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-              Lun – Sam : 8h – 18h
+              {hours}
             </li>
           </ul>
           <a
             href={whatsappHref}
-            target="_blank"
-            rel="noreferrer"
+            target={whatsappNumber ? '_blank' : undefined}
+            rel={whatsappNumber ? 'noreferrer' : undefined}
             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-300 hover:-translate-y-0.5 hover:bg-brand-500"
           >
             <MessageCircle className="h-4 w-4" />

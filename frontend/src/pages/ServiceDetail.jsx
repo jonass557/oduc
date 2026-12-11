@@ -9,8 +9,10 @@ import {
   Clock,
   ShieldCheck,
   Users,
+  Loader2,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -30,6 +32,8 @@ const HIGHLIGHTS = [
 
 export default function ServiceDetailPage() {
   const { slug } = useParams();
+  const { site } = useSiteSettings();
+  const whatsappNumber = site.whatsappNumber || WHATSAPP_NUMBER;
   const [service, setService] = useState(null);
   const [others, setOthers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -91,8 +95,8 @@ export default function ServiceDetailPage() {
       ? formatPrice(service.price)
       : 'Gratuit';
 
-  const whatsappHref = WHATSAPP_NUMBER
-    ? `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+  const whatsappHref = whatsappNumber
+    ? `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(
         `Bonjour, je souhaite des informations sur le service : ${service.name}`
       )}`
     : '/contact';

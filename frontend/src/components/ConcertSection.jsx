@@ -1,34 +1,28 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Ticket as TicketIcon,
   Calendar,
   MapPin,
   Smartphone,
-  ChevronLeft,
-  ChevronRight,
-  FileText,
-  ExternalLink,
-  Megaphone,
   Sparkles,
+  ArrowRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import Reveal from '@/components/Reveal';
 import SectionHeading from '@/components/SectionHeading';
+import BannerCarousel from '@/components/BannerCarousel';
 import TicketPurchaseModal from '@/components/TicketPurchaseModal';
 import { assetUrl } from '@/lib/assetUrl';
-import { cn, formatPrice } from '@/lib/utils';
+import { formatPrice } from '@/lib/utils';
 
 export default function ConcertSection({
   banners = [],
   tickets = [],
   onTicketPurchased,
 }) {
-  const [bannerIndex, setBannerIndex] = useState(0);
   const [selectedTicket, setSelectedTicket] = useState(null);
-
-  const safeIndex = banners.length > 0 ? bannerIndex % banners.length : 0;
-  const activeBanner = banners[safeIndex];
 
   const scrollToTickets = () => {
     const el = document.getElementById('concert-tickets-grid');
@@ -49,165 +43,40 @@ export default function ConcertSection({
             align="left"
             eyebrow="Événement & Billetterie"
             icon={TicketIcon}
-            title="Concert Live Oduc — Réservez vos tickets"
-            description="Découvrez les annonces officielles du concert et achetez vos pass simplement par Mobile Money."
+            title="Concert Live Oduc — Réservez vos billets"
+            description="Découvrez les annonces officielles du concert et achetez vos pass simplement en ligne."
           />
-          {tickets.length > 0 ? (
-            <Reveal delay={100}>
+          <Reveal delay={100} className="flex flex-wrap items-center gap-3">
+            {tickets.length > 0 ? (
               <Badge variant="mint" className="px-3.5 py-1.5 text-xs">
                 <Sparkles className="h-3.5 w-3.5" />
-                {tickets.length} {tickets.length > 1 ? 'pass disponibles' : 'pass disponible'}
+                {tickets.length} {tickets.length > 1 ? 'billets disponibles' : 'billet disponible'}
               </Badge>
-            </Reveal>
-          ) : null}
+            ) : null}
+            <Button asChild variant="outline" className="group">
+              <Link to="/billetterie">
+                Voir toute la billetterie
+                <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
+              </Link>
+            </Button>
+          </Reveal>
         </div>
 
-        {/* Bannières / fichiers publicitaires du concert */}
-        {activeBanner ? (
-          <Reveal className="mt-10 overflow-hidden rounded-3xl border border-primary/20 bg-brand-900 text-white shadow-brand">
-            <div className="grid items-stretch lg:grid-cols-[1.25fr_1fr]">
-              <div className="relative min-h-[260px] overflow-hidden bg-brand-950/60 sm:min-h-[340px]">
-                {activeBanner.fileType === 'video' ? (
-                  <video
-                    src={assetUrl(activeBanner.fileUrl)}
-                    controls
-                    playsInline
-                    className="h-full w-full object-cover"
-                  />
-                ) : activeBanner.fileType === 'pdf' ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-4 bg-gradient-to-br from-brand-800 to-brand-950 p-8 text-center">
-                    <span className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10 text-accent">
-                      <FileText className="h-8 w-8" />
-                    </span>
-                    <div>
-                      <p className="text-lg font-bold">Flyer / Programme publicitaire (PDF)</p>
-                      <p className="mt-1 text-xs text-brand-100/75">
-                        Consultez ou téléchargez l’affiche officielle du concert.
-                      </p>
-                    </div>
-                    <Button
-                      asChild
-                      variant="outline"
-                      className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
-                    >
-                      <a
-                        href={assetUrl(activeBanner.fileUrl)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Ouvrir le fichier publicitaire
-                        <ExternalLink className="h-4 w-4" />
-                      </a>
-                    </Button>
-                  </div>
-                ) : (
-                  <img
-                    src={assetUrl(activeBanner.fileUrl)}
-                    alt={activeBanner.title}
-                    className="h-full w-full object-cover"
-                  />
-                )}
-
-                {banners.length > 1 ? (
-                  <div className="absolute bottom-4 right-4 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setBannerIndex((i) => (i - 1 + banners.length) % banners.length)
-                      }
-                      aria-label="Bannière précédente"
-                      className="grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/75"
-                    >
-                      <ChevronLeft className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBannerIndex((i) => (i + 1) % banners.length)}
-                      aria-label="Bannière suivante"
-                      className="grid h-9 w-9 place-items-center rounded-full bg-black/50 text-white backdrop-blur transition hover:bg-black/75"
-                    >
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-
-              <div className="relative flex flex-col justify-center p-7 sm:p-10">
-                <div className="pointer-events-none absolute inset-0 bg-grid opacity-[0.07]" />
-                <div className="relative">
-                  <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-accent">
-                    <Megaphone className="h-3.5 w-3.5" />
-                    Annonce officielle
-                  </span>
-
-                  <h3 className="mt-4 text-balance text-2xl font-black leading-tight sm:text-3xl">
-                    {activeBanner.title}
-                  </h3>
-
-                  {activeBanner.subtitle ? (
-                    <p className="mt-3 text-sm leading-relaxed text-brand-100/85">
-                      {activeBanner.subtitle}
-                    </p>
-                  ) : null}
-
-                  {(activeBanner.eventDate || activeBanner.venue) && (
-                    <div className="mt-5 space-y-2 text-sm text-brand-100/90">
-                      {activeBanner.eventDate ? (
-                        <p className="flex items-center gap-2">
-                          <Calendar className="h-4 w-4 shrink-0 text-accent" />
-                          {activeBanner.eventDate}
-                        </p>
-                      ) : null}
-                      {activeBanner.venue ? (
-                        <p className="flex items-center gap-2">
-                          <MapPin className="h-4 w-4 shrink-0 text-accent" />
-                          {activeBanner.venue}
-                        </p>
-                      ) : null}
-                    </div>
-                  )}
-
-                  <div className="mt-7 flex flex-wrap items-center gap-3">
-                    <Button
-                      size="lg"
-                      onClick={scrollToTickets}
-                      className="bg-white text-brand-900 hover:bg-brand-50 hover:brightness-100"
-                    >
-                      <TicketIcon className="h-4 w-4" />
-                      {activeBanner.ctaText || 'Acheter un ticket'}
-                    </Button>
-
-                    {banners.length > 1 ? (
-                      <div className="flex items-center gap-1.5 pl-2">
-                        {banners.map((b, idx) => (
-                          <button
-                            key={b._id}
-                            type="button"
-                            onClick={() => setBannerIndex(idx)}
-                            aria-label={`Afficher bannière ${idx + 1}`}
-                            className={cn(
-                              'h-2 rounded-full transition-all',
-                              idx === safeIndex ? 'w-6 bg-accent' : 'w-2 bg-white/30'
-                            )}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            </div>
+        {/* Carrousel des bannières / fichiers publicitaires */}
+        {banners.length > 0 ? (
+          <Reveal className="mt-10">
+            <BannerCarousel banners={banners} onCtaClick={scrollToTickets} />
           </Reveal>
         ) : null}
 
-        {/* Grille des tickets publiés */}
+        {/* Grille des billets publiés */}
         <div id="concert-tickets-grid" className="mt-10">
           {tickets.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-border bg-card/70 p-10 text-center">
               <TicketIcon className="mx-auto h-10 w-10 text-primary/60" />
               <p className="mt-3 font-bold">La billetterie ouvre bientôt</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                Les tickets du concert seront affichés ici dès leur publication par l’administrateur.
+                Les billets du concert seront affichés ici dès leur publication par l’administrateur.
               </p>
             </div>
           ) : (

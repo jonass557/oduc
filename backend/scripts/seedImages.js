@@ -91,11 +91,11 @@ export const writeImage = (filename, options) => {
 };
 
 /**
- * Génère les visuels de démonstration et renseigne `image` sur chaque élément.
- * @param {{ products?: Array, services?: Array }} data
- * @returns {{ products: number, services: number, dir: string }}
+ * Génère les visuels de démonstration et renseigne `image` / `fileUrl` sur chaque élément.
+ * @param {{ products?: Array, services?: Array, banners?: Array, tickets?: Array }} data
+ * @returns {{ products: number, services: number, banners: number, tickets: number, dir: string }}
  */
-export const generateImages = ({ products = [], services = [] } = {}) => {
+export const generateImages = ({ products = [], services = [], banners = [], tickets = [] } = {}) => {
   fs.mkdirSync(IMAGE_DIR, { recursive: true });
 
   products.forEach((product, index) => {
@@ -124,5 +124,37 @@ export const generateImages = ({ products = [], services = [] } = {}) => {
     });
   });
 
-  return { products: products.length, services: services.length, dir: IMAGE_DIR };
+  banners.forEach((banner, index) => {
+    const [from, to] = GRADIENTS[(index + 1) % GRADIENTS.length];
+    banner.fileUrl = writeImage(`banner-${slugify(banner.title)}.svg`, {
+      label: banner.title,
+      initials: initialsOf(banner.title) || 'OC',
+      from,
+      to,
+      width: 1280,
+      height: 600,
+      fontSize: 140,
+    });
+  });
+
+  tickets.forEach((ticket, index) => {
+    const [from, to] = GRADIENTS[(index + 3) % GRADIENTS.length];
+    ticket.image = writeImage(`ticket-${slugify(ticket.title)}.svg`, {
+      label: ticket.title,
+      initials: initialsOf(ticket.tier || ticket.title) || 'VIP',
+      from,
+      to,
+      width: 900,
+      height: 560,
+      fontSize: 130,
+    });
+  });
+
+  return {
+    products: products.length,
+    services: services.length,
+    banners: banners.length,
+    tickets: tickets.length,
+    dir: IMAGE_DIR,
+  };
 };

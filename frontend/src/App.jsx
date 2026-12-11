@@ -1,7 +1,8 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastProvider } from '@/components/ui/toast';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CartProvider } from '@/contexts/CartContext';
+import { SiteSettingsProvider } from '@/contexts/SiteSettingsContext';
 import PublicLayout from '@/layouts/PublicLayout';
 import AdminLayout from '@/layouts/AdminLayout';
 import HomePage from '@/pages/Home';
@@ -9,6 +10,7 @@ import ServicesPage from '@/pages/Services';
 import ServiceDetailPage from '@/pages/ServiceDetail';
 import ShopPage from '@/pages/Shop';
 import ProductDetailPage from '@/pages/ProductDetail';
+import TicketsPage from '@/pages/Tickets';
 import CartPage from '@/pages/Cart';
 import CheckoutPage from '@/pages/Checkout';
 import ContactPage from '@/pages/Contact';
@@ -30,6 +32,7 @@ import AdminTickets from '@/pages/admin/Tickets';
 import AdminTicketForm from '@/pages/admin/TicketForm';
 import AdminBanners from '@/pages/admin/Banners';
 import AdminSettings from '@/pages/admin/Settings';
+import AdminMessages from '@/pages/admin/Messages';
 import AdminRoute from '@/components/AdminRoute';
 import UserRoute from '@/components/UserRoute';
 
@@ -38,14 +41,21 @@ export default function App() {
     <BrowserRouter>
       <ToastProvider>
         <AuthProvider>
-          <CartProvider>
-            <Routes>
-              <Route element={<PublicLayout />}>
-                <Route index element={<HomePage />} />
-                <Route path="/services" element={<ServicesPage />} />
-                <Route path="/services/:slug" element={<ServiceDetailPage />} />
-                <Route path="/boutique" element={<ShopPage />} />
-                <Route path="/boutique/:slug" element={<ProductDetailPage />} />
+          <SiteSettingsProvider>
+            <CartProvider>
+              <Routes>
+                <Route element={<PublicLayout />}>
+                  <Route index element={<HomePage />} />
+                  <Route path="/services" element={<ServicesPage />} />
+                  <Route path="/service" element={<Navigate to="/services" replace />} />
+                  <Route path="/services/:slug" element={<ServiceDetailPage />} />
+                  <Route path="/boutique" element={<ShopPage />} />
+                  <Route path="/produits" element={<Navigate to="/boutique" replace />} />
+                  <Route path="/shop" element={<Navigate to="/boutique" replace />} />
+                  <Route path="/boutique/:slug" element={<ProductDetailPage />} />
+                  <Route path="/billetterie" element={<TicketsPage />} />
+                  <Route path="/billets" element={<Navigate to="/billetterie" replace />} />
+                  <Route path="/tickets" element={<Navigate to="/billetterie" replace />} />
                 <Route path="/panier" element={<CartPage />} />
                 <Route path="/checkout" element={<CheckoutPage />} />
                 <Route path="/contact" element={<ContactPage />} />
@@ -92,11 +102,14 @@ export default function App() {
                 <Route path="products/new" element={<AdminProductForm />} />
                 <Route path="products/:id/edit" element={<AdminProductForm />} />
                 <Route path="orders" element={<AdminOrders />} />
+                <Route path="messages" element={<AdminMessages />} />
                 <Route path="users" element={<AdminUsers />} />
                 <Route path="settings" element={<AdminSettings />} />
               </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </CartProvider>
+          </SiteSettingsProvider>
         </AuthProvider>
       </ToastProvider>
     </BrowserRouter>

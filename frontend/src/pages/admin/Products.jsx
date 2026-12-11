@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Pencil, Trash2, Package, Search, X } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, Search, X, Eye } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -23,13 +23,14 @@ export default function AdminProducts() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
+  const [viewingProduct, setViewingProduct] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await api.get('/products');
-      setProducts(res.data.data.products);
+      setProducts(res.data.data.products || []);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -52,8 +53,9 @@ export default function AdminProducts() {
   const handleDelete = async (product) => {
     try {
       await api.delete(`/products/${product._id}`);
+      setProducts((prev) => prev.filter((p) => p._id !== product._id));
+      if (viewingProduct?._id === product._id) setViewingProduct(null);
       toast.success('Produit supprimé', product.name);
-      load();
     } catch (err) {
       toast.error('Suppression impossible', err.message);
     }
@@ -63,8 +65,8 @@ export default function AdminProducts() {
     <div className="space-y-6">
       <AdminPageHeader
         icon={Package}
-        title="Produits"
-        description="Gérez le catalogue de la boutique Oduc."
+        title="Gestion des Produits"
+        description="Ajoutez, visualisez, modifiez ou supprimez les articles de la boutique Oduc."
         actions={
           <Button asChild>
             <Link to="/admin/products/new">
@@ -147,7 +149,7 @@ export default function AdminProducts() {
               <Reveal
                 key={product._id}
                 delay={Math.min(index, 8) * 45}
-                className="card-lift group overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft hover:border-primary/40"
+                className="card-lift group flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft hover:border-primary/40"
               >
                 <div className="relative aspect-square overflow-hidden bg-muted">
                   {product.image ? (
@@ -168,38 +170,15 @@ export default function AdminProducts() {
                     </span>
                   ) : null}
 
-                  <div className="absolute right-2 top-2 flex translate-y-1 gap-1 opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-                    <Button
-                      asChild
-                      variant="secondary"
-                      size="icon"
-                      className="h-8 w-8 shadow-soft"
-                      aria-label="Modifier"
-                    >
-                      <Link to={`/admin/products/${product._id}/edit`}>
-                        <Pencil className="h-4 w-4" />
-                      </Link>
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="icon"
-                      className="h-8 w-8 shadow-soft"
-                      aria-label="Supprimer"
-                      onClick={() =>
-                        confirm.request({
-                          title: 'Supprimer ce produit ?',
-                          description: `« ${product.name} » sera définitivement retiré du catalogue.`,
-                          confirmLabel: 'Supprimer',
-                          onConfirm: () => handleDelete(product),
-                        })
-                      }
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+                  <Badge
+                    variant={product.isActive ? 'success' : 'secondary'}
+                    className="absolute right-2 top-2 shadow-sm"
+                  >
+                    {product.isActive ? 'En ligne' : 'Masqué'}
+                  </Badge>
                 </div>
 
-                <div className="p-4">
+                <div className="flex flex-1 flex-col p-4">
                   <p className="truncate font-semibold" title={product.name}>
                     {product.name}
                   </p>
@@ -227,10 +206,37 @@ export default function AdminProducts() {
                     </Badge>
                   </div>
 
-                  <div className="mt-3 border-t border-border pt-3">
-                    <Badge variant={product.isActive ? 'success' : 'secondary'}>
-                      {product.isActive ? 'En ligne' : 'Masqué'}
-                    </Badge>
+                  <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t border-border pt-3">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setViewingProduct(product)}
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Voir
+                    </Button>
+                    <Button asChild size="sm" variant="outline">
+                      <Link to={`/admin/products/${product._id}/edit`}>
+                        <Pencil className="h-3.5 w-3.5" />
+                        Modifier
+                      </Link>
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      size="icon"
+                      className="ml-auto h-8 w-8"
+                      aria-label="Supprimer"
+                      onClick={() =>
+                        confirm.request({
+                          title: 'Supprimer ce produit ?',
+                          description: `« ${product.name} » sera définitivement retiré du catalogue.`,
+                          confirmLabel: 'Supprimer',
+                          onConfirm: () => handleDelete(product),
+                        })
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
                 </div>
               </Reveal>
@@ -238,6 +244,80 @@ export default function AdminProducts() {
           })}
         </div>
       )}
+
+      {viewingProduct ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setViewingProduct(null)}
+          />
+          <div className="animate-scale-in relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-border bg-card shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setViewingProduct(null)}
+              aria-label="Fermer"
+              className="absolute right-4 top-4 z-10 grid h-8 w-8 place-items-center rounded-full bg-background/80 text-muted-foreground shadow-sm hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="aspect-square max-h-72 w-full overflow-hidden bg-muted">
+              {viewingProduct.image ? (
+                <img
+                  src={assetUrl(viewingProduct.image)}
+                  alt={viewingProduct.name}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="grid h-full place-items-center">
+                  <Package className="h-12 w-12 text-muted-foreground" />
+                </div>
+              )}
+            </div>
+
+            <div className="p-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="mint">{viewingProduct.category?.name || 'Sans catégorie'}</Badge>
+                <Badge variant={viewingProduct.isActive ? 'success' : 'secondary'}>
+                  {viewingProduct.isActive ? 'En ligne' : 'Masqué'}
+                </Badge>
+              </div>
+              <h2 className="mt-3 text-2xl font-black">{viewingProduct.name}</h2>
+              <p className="mt-2 text-2xl font-black text-primary">
+                {formatPrice(viewingProduct.price)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Stock : {viewingProduct.stock} unité(s)
+              </p>
+              <p className="mt-4 whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                {viewingProduct.description}
+              </p>
+
+              <div className="mt-6 flex flex-wrap gap-2 border-t border-border pt-4">
+                <Button asChild variant="outline">
+                  <Link to={`/admin/products/${viewingProduct._id}/edit`}>
+                    <Pencil className="h-4 w-4" /> Modifier
+                  </Link>
+                </Button>
+                <Button
+                  variant="destructive"
+                  className="ml-auto"
+                  onClick={() =>
+                    confirm.request({
+                      title: 'Supprimer ce produit ?',
+                      description: `« ${viewingProduct.name} » sera définitivement retiré du catalogue.`,
+                      confirmLabel: 'Supprimer',
+                      onConfirm: () => handleDelete(viewingProduct),
+                    })
+                  }
+                >
+                  <Trash2 className="h-4 w-4" /> Supprimer
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <ConfirmDialog {...confirm.dialogProps} />
     </div>

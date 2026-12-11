@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { ShoppingCart, User, Menu, X, Briefcase, ArrowRight } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
+import { assetUrl } from '@/lib/assetUrl';
 import { cn } from '@/lib/utils';
 import ScrollProgress from '@/components/ScrollProgress';
 
@@ -11,6 +13,7 @@ const NAV_LINKS = [
   { label: 'Accueil', to: '/' },
   { label: 'Services', to: '/services' },
   { label: 'Boutique', to: '/boutique' },
+  { label: 'Billetterie', to: '/billetterie' },
   { label: 'À propos', to: '/a-propos' },
   { label: 'Contact', to: '/contact' },
 ];
@@ -18,6 +21,7 @@ const NAV_LINKS = [
 export default function Header() {
   const { count } = useCart();
   const { user } = useAuth();
+  const { site } = useSiteSettings();
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
@@ -47,11 +51,21 @@ export default function Header() {
     >
       <div className="container flex h-16 items-center justify-between gap-4 lg:h-18">
         <Link to="/" className="group flex items-center gap-2.5">
-          <span className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-brand transition-transform duration-300 group-hover:scale-105">
-            <Briefcase className="h-5 w-5" />
-            <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
-          </span>
-          <span className="text-gradient text-xl font-black tracking-tight">Oduc</span>
+          {site.logoUrl ? (
+            <img
+              src={assetUrl(site.logoUrl)}
+              alt="Oduc"
+              className="h-10 w-auto max-w-[140px] rounded-lg object-contain transition-transform duration-300 group-hover:scale-105"
+            />
+          ) : (
+            <>
+              <span className="relative grid h-10 w-10 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-brand transition-transform duration-300 group-hover:scale-105">
+                <Briefcase className="h-5 w-5" />
+                <span className="absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/40 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+              </span>
+              <span className="text-gradient text-xl font-black tracking-tight">Oduc</span>
+            </>
+          )}
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex">

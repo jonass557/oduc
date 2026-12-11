@@ -175,4 +175,13 @@ export const ikeepayVerifySchema = z.object({
   reference: z.string().max(150).optional().default(''),
 });
 
+export const siteSettingsSchema = z.object({
+  logoUrl: z.string().max(500).optional().default(''),
+  whatsappNumber: z.string().max(30).optional().default(''),
+  contactEmail: z.string().email('Email de contact invalide').optional().default('contact@oduc.com'),
+  address: z.string().max(250).optional().default('Abidjan, Côte d’Ivoire'),
+  hours: z.string().max(120).optional().default('Lun – Sam : 8h – 18h'),
+  contactDestination: z.enum(['whatsapp', 'email', 'both']).optional().default('email'),
+});
+
 export const paramsSchema = z.object({ id: idField });
