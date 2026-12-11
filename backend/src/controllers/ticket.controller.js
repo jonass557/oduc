@@ -178,15 +178,18 @@ export const getAllTicketOrders = asyncHandler(async (req, res) => {
     filter.$or = [
       { ticketCode: { $regex: q, $options: 'i' } },
       { paymentReference: { $regex: q, $options: 'i' } },
+      { ikeepayRef: { $regex: q, $options: 'i' } },
       { 'buyer.fullName': { $regex: q, $options: 'i' } },
       { 'buyer.email': { $regex: q, $options: 'i' } },
+      { 'buyer.phone': { $regex: q, $options: 'i' } },
       { mobileMoneyPhone: { $regex: q, $options: 'i' } },
+      { 'ticketSnapshot.title': { $regex: q, $options: 'i' } },
     ];
   }
 
   const ticketOrders = await TicketOrder.find(filter)
-    .populate('ticket', 'title tier concertTitle')
-    .populate('user', 'firstName lastName email')
+    .populate('ticket', 'title tier concertTitle eventDate venue image')
+    .populate('user', 'firstName lastName email phone role createdAt')
     .sort({ createdAt: -1 });
 
   ok(res, { ticketOrders });
@@ -198,9 +201,17 @@ export const updateTicketOrderStatus = asyncHandler(async (req, res) => {
     req.params.id,
     { paymentStatus },
     { new: true, runValidators: true }
-  );
+  )
+    .populate('ticket', 'title tier concertTitle eventDate venue image')
+    .populate('user', 'firstName lastName email phone role createdAt');
   if (!ticketOrder) throw new ApiError(404, 'Achat de ticket introuvable');
   ok(res, { ticketOrder }, 'Statut du ticket mis à jour');
+});
+
+export const deleteTicketOrder = asyncHandler(async (req, res) => {
+  const ticketOrder = await TicketOrder.findByIdAndDelete(req.params.id);
+  if (!ticketOrder) throw new ApiError(404, 'Achat de ticket introuvable');
+  ok(res, { id: ticketOrder._id }, 'Ordre de billet supprimé');
 });
 
 export default {
@@ -214,4 +225,5 @@ export default {
   getMyTicketOrders,
   getAllTicketOrders,
   updateTicketOrderStatus,
+  deleteTicketOrder,
 };

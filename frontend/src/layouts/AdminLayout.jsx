@@ -17,6 +17,7 @@ import {
   Megaphone,
   Settings,
   Mail,
+  ClipboardList,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -24,11 +25,12 @@ import { cn } from '@/lib/utils';
 const NAV = [
   { to: '/admin', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
   { to: '/admin/tickets', label: 'Billets Concert', icon: Ticket },
+  { to: '/admin/ticket-orders', label: 'Ordres Billets', icon: ClipboardList },
   { to: '/admin/banners', label: 'Bannières & Carrousels', icon: Megaphone },
   { to: '/admin/services', label: 'Gestion Services', icon: Briefcase },
   { to: '/admin/categories', label: 'Catégories', icon: FolderTree },
   { to: '/admin/products', label: 'Gestion Produits', icon: Package },
-  { to: '/admin/orders', label: 'Commandes', icon: ShoppingCart },
+  { to: '/admin/orders', label: 'Ordres Produits', icon: ShoppingCart },
   { to: '/admin/messages', label: 'Messages Contact', icon: Mail },
   { to: '/admin/users', label: 'Utilisateurs', icon: Users },
   { to: '/admin/settings', label: 'Paramètres', icon: Settings },

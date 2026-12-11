@@ -29,6 +29,7 @@ import AdminProductForm from '@/pages/admin/ProductForm';
 import AdminOrders from '@/pages/admin/Orders';
 import AdminUsers from '@/pages/admin/Users';
 import AdminTickets from '@/pages/admin/Tickets';
+import AdminTicketOrders from '@/pages/admin/TicketOrders';
 import AdminTicketForm from '@/pages/admin/TicketForm';
 import AdminBanners from '@/pages/admin/Banners';
 import AdminSettings from '@/pages/admin/Settings';
@@ -91,6 +92,7 @@ export default function App() {
               >
                 <Route index element={<AdminDashboard />} />
                 <Route path="tickets" element={<AdminTickets />} />
+                <Route path="ticket-orders" element={<AdminTicketOrders />} />
                 <Route path="tickets/new" element={<AdminTicketForm />} />
                 <Route path="tickets/:id/edit" element={<AdminTicketForm />} />
                 <Route path="banners" element={<AdminBanners />} />

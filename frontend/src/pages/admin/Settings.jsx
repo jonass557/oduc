@@ -73,6 +73,7 @@ export default function AdminSettings() {
   const [secretKeyMasked, setSecretKeyMasked] = useState('');
   const [hasSecretKey, setHasSecretKey] = useState(false);
   const [currency, setCurrency] = useState('XOF');
+  const [cloudinaryActive, setCloudinaryActive] = useState(null);
 
   const webhookUrl = getWebhookUrl();
 
@@ -80,10 +81,13 @@ export default function AdminSettings() {
     setLoading(true);
     setError(null);
     try {
-      const [siteRes, ikpRes] = await Promise.all([
+      const [siteRes, ikpRes, healthRes] = await Promise.all([
         api.get('/settings/site'),
         api.get('/settings/ikeepay'),
+        api.get('/health').catch(() => null),
       ]);
+
+      setCloudinaryActive(healthRes?.data?.data?.cloudinary ?? null);
 
       const s = siteRes.data.data.site || {};
       setLogoUrl(s.logoUrl || '');
@@ -297,6 +301,16 @@ export default function AdminSettings() {
                   onChange={handleUploadLogo}
                 />
               </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/40 px-4 py-3 text-xs">
+              <span>Stockage des images (Cloudinary) :</span>
+              <Badge variant={cloudinaryActive ? 'success' : 'warning'}>
+                {cloudinaryActive === null
+                  ? 'Inconnu'
+                  : cloudinaryActive
+                    ? 'Cloudinary actif'
+                    : 'Mode disque local (Render éphémère)'}
+              </Badge>
             </div>
           </FormSection>
 

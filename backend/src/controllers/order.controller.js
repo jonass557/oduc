@@ -93,6 +93,8 @@ export const getOrders = asyncHandler(async (req, res) => {
   if (q) {
     filter.$or = [
       { orderNumber: { $regex: q, $options: 'i' } },
+      { ikeepayRef: { $regex: q, $options: 'i' } },
+      { mtnPhone: { $regex: q, $options: 'i' } },
       { 'customer.fullName': { $regex: q, $options: 'i' } },
       { 'customer.email': { $regex: q, $options: 'i' } },
       { 'customer.phone': { $regex: q, $options: 'i' } },
@@ -100,7 +102,7 @@ export const getOrders = asyncHandler(async (req, res) => {
   }
   const orders = await Order.find(filter)
     .sort({ createdAt: -1 })
-    .populate('user', 'firstName lastName email');
+    .populate('user', 'firstName lastName email phone role createdAt');
   ok(res, { orders });
 });
 

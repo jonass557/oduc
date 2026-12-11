@@ -1,6 +1,7 @@
 import asyncHandler from '../utils/asyncHandler.js';
 import { ok } from '../utils/ApiResponse.js';
 import { getDbStatus } from '../config/db.js';
+import { isCloudinaryConfigured } from '../services/image.service.js';
 
 const startedAt = Date.now();
 const service = {
@@ -16,6 +17,7 @@ export const getHealth = asyncHandler(async (req, res) => {
     uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
     timestamp: new Date().toISOString(),
     database: db,
+    cloudinary: isCloudinaryConfigured(),
   }, 'API opérationnelle');
 });
 

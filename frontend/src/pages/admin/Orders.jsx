@@ -1,5 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ShoppingCart, Search, X, Check, Ban, Loader2, RefreshCw, Phone, MapPin, Mail } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import {
+  ShoppingCart,
+  Search,
+  X,
+  Check,
+  Ban,
+  Loader2,
+  RefreshCw,
+  Phone,
+  MapPin,
+  Mail,
+  Ticket as TicketIcon,
+  User,
+  Smartphone,
+} from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -55,11 +70,19 @@ export default function AdminOrders() {
     load();
   }, [load]);
 
-  const updateStatus = async (order, status) => {
+  const updateStatus = async (order, status, paymentStatus) => {
     setUpdating(order._id);
     try {
-      await api.put(`/orders/${order._id}/status`, { status });
-      toast.success('Statut mis à jour', `${order.orderNumber} · ${ORDER_STATUS_META[status]?.label ?? status}`);
+      const payload = {};
+      if (status) payload.status = status;
+      if (paymentStatus) payload.paymentStatus = paymentStatus;
+      await api.put(`/orders/${order._id}/status`, payload);
+      toast.success(
+        'Commande mise à jour',
+        `${order.orderNumber} · ${
+          status ? ORDER_STATUS_META[status]?.label ?? status : PAYMENT_STATUS_META[paymentStatus]?.label
+        }`
+      );
       load(true);
     } catch (err) {
       toast.error('Mise à jour impossible', err.message);
@@ -74,7 +97,9 @@ export default function AdminOrders() {
     return orders.filter(
       (o) =>
         o.orderNumber.toLowerCase().includes(q) ||
+        (o.ikeepayRef || '').toLowerCase().includes(q) ||
         o.customer.fullName.toLowerCase().includes(q) ||
+        (o.customer.email || '').toLowerCase().includes(q) ||
         (o.customer.phone || '').includes(q)
     );
   }, [orders, query]);
@@ -83,13 +108,20 @@ export default function AdminOrders() {
     <div className="space-y-6">
       <AdminPageHeader
         icon={ShoppingCart}
-        title="Commandes"
-        description="Suivez, filtrez et faites évoluer le statut des commandes clients."
+        title="Gestion des ordres — Produits"
+        description="Suivez, filtrez et gérez les commandes produits de la boutique et leurs paiements."
         actions={
-          <Button variant="outline" onClick={() => load(true)} disabled={refreshing}>
-            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
-            Actualiser
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link to="/admin/ticket-orders">
+                <TicketIcon className="h-4 w-4" /> Ordres Billets
+              </Link>
+            </Button>
+            <Button variant="outline" onClick={() => load(true)} disabled={refreshing}>
+              <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+              Actualiser
+            </Button>
+          </div>
         }
       />
 
@@ -220,6 +252,28 @@ export default function AdminOrders() {
                           {order.customer.email}
                         </p>
                       ) : null}
+                      {order.mtnPhone ? (
+                        <p className="flex items-center gap-2 text-muted-foreground">
+                          <Smartphone className="h-3.5 w-3.5 shrink-0" />
+                          N° paiement : {order.mtnPhone}
+                        </p>
+                      ) : null}
+                      {order.ikeepayRef ? (
+                        <p className="font-mono text-xs text-muted-foreground">
+                          Réf Ikeepay : {order.ikeepayRef}
+                        </p>
+                      ) : null}
+                      {order.user ? (
+                        <p className="flex items-center gap-2 text-xs text-primary">
+                          <User className="h-3.5 w-3.5 shrink-0" />
+                          Compte : {order.user.firstName} {order.user.lastName} ({order.user.email})
+                        </p>
+                      ) : null}
+                      {order.customer.notes ? (
+                        <p className="rounded-lg bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
+                          Note : {order.customer.notes}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
 
@@ -314,6 +368,28 @@ export default function AdminOrders() {
                       <Ban className="h-3.5 w-3.5" />
                       Annuler
                     </button>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Statut du paiement :
+                    </span>
+                    {Object.entries(PAYMENT_STATUS_META).map(([pKey, pMeta]) => (
+                      <button
+                        key={pKey}
+                        type="button"
+                        disabled={busy || order.paymentStatus === pKey}
+                        onClick={() => updateStatus(order, undefined, pKey)}
+                        className={cn(
+                          'rounded-full border px-3 py-1 text-xs font-semibold transition',
+                          order.paymentStatus === pKey
+                            ? 'border-primary bg-primary text-white'
+                            : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-primary'
+                        )}
+                      >
+                        {pMeta.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </Reveal>
