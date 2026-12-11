@@ -24,6 +24,8 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import Reveal from '@/components/Reveal';
 import TicketPurchaseModal from '@/components/TicketPurchaseModal';
+import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
+import { useToast } from '@/components/ui/toast';
 import { assetUrl } from '@/lib/assetUrl';
 import {
   cn,
@@ -40,6 +42,7 @@ const OPERATOR_LABELS = Object.fromEntries(MOBILE_MONEY_OPERATORS.map((o) => [o.
 export default function UserDashboard() {
   const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
 
   const [tab, setTab] = useState('buy');
   const [banners, setBanners] = useState([]);
@@ -50,22 +53,27 @@ export default function UserDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [payingOrder, setPayingOrder] = useState(null);
+  const [ikeepayOpen, setIkeepayOpen] = useState(false);
 
   const load = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
     else setLoading(true);
     setError(null);
     try {
-      const [bannersRes, ticketsRes, myTicketsRes, myOrdersRes] = await Promise.all([
+      const [bannersRes, ticketsRes, myTicketsRes, myOrdersRes, ikpRes] = await Promise.all([
         api.get('/concert-banners').catch(() => ({ data: { data: { banners: [] } } })),
         api.get('/tickets'),
         api.get('/tickets/orders/mine'),
         api.get('/orders/mine'),
+        api.get('/payments/ikeepay/config').catch(() => ({ data: { data: { ikeepay: {} } } })),
       ]);
       setBanners(bannersRes.data.data.banners || []);
       setTickets(ticketsRes.data.data.tickets || []);
       setTicketOrders(myTicketsRes.data.data.ticketOrders || []);
       setOrders(myOrdersRes.data.data.orders || []);
+      setIkeepayConfig(ikpRes.data.data.ikeepay || {});
     } catch (err) {
       setError(err.message);
     } finally {
@@ -421,8 +429,24 @@ export default function UserDashboard() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
-                      <span>Réf : {item.paymentReference}</span>
-                      <span>{formatDateTime(item.createdAt)}</span>
+                      <span>Réf : {item.ikeepayRef || item.paymentReference || 'En attente'}</span>
+                      <div className="flex items-center gap-2">
+                        {item.paymentStatus === 'pending' &&
+                        item.paymentMethod === 'ikeepay' &&
+                        ikeepayConfig.enabled &&
+                        ikeepayConfig.publicKey ? (
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setPayingOrder({ orderId: item.ticketCode, amount: item.total });
+                              setIkeepayOpen(true);
+                            }}
+                          >
+                            <Smartphone className="h-3.5 w-3.5" /> Payer via Ikeepay
+                          </Button>
+                        ) : null}
+                        <span>{formatDateTime(item.createdAt)}</span>
+                      </div>
                     </div>
                   </Reveal>
                 );
@@ -497,6 +521,31 @@ export default function UserDashboard() {
           setTicketOrders((prev) => [order, ...prev]);
         }}
       />
+
+      {payingOrder ? (
+        <IkeepayCheckoutOverlay
+          open={ikeepayOpen}
+          publicKey={ikeepayConfig.publicKey}
+          amount={payingOrder.amount}
+          currency={ikeepayConfig.currency || 'XOF'}
+          orderId={payingOrder.orderId}
+          onSuccess={() => {
+            setIkeepayOpen(false);
+            setPayingOrder(null);
+            toast.success('Paiement confirmé !', payingOrder.orderId);
+            load(true);
+          }}
+          onClose={() => {
+            setIkeepayOpen(false);
+            setPayingOrder(null);
+          }}
+          onError={(err) => {
+            setIkeepayOpen(false);
+            setPayingOrder(null);
+            toast.error('Vérification échouée', err.message);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

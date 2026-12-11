@@ -29,6 +29,7 @@ import AdminUsers from '@/pages/admin/Users';
 import AdminTickets from '@/pages/admin/Tickets';
 import AdminTicketForm from '@/pages/admin/TicketForm';
 import AdminBanners from '@/pages/admin/Banners';
+import AdminSettings from '@/pages/admin/Settings';
 import AdminRoute from '@/components/AdminRoute';
 import UserRoute from '@/components/UserRoute';
 
@@ -92,6 +93,7 @@ export default function App() {
                 <Route path="products/:id/edit" element={<AdminProductForm />} />
                 <Route path="orders" element={<AdminOrders />} />
                 <Route path="users" element={<AdminUsers />} />
+                <Route path="settings" element={<AdminSettings />} />
               </Route>
             </Routes>
           </CartProvider>

@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Sparkles,
   ArrowRight,
+  Clock,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,8 +22,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
 import { assetUrl } from '@/lib/assetUrl';
 import { cn, formatPrice, MOBILE_MONEY_OPERATORS } from '@/lib/utils';
+
+const DIRECT_OPERATORS = MOBILE_MONEY_OPERATORS.filter((op) => op.id !== 'ikeepay');
 
 export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
   const { user } = useAuth();
@@ -39,6 +43,18 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
   const [error, setError] = useState('');
   const [purchased, setPurchased] = useState(null);
 
+  const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [pendingTicketOrder, setPendingTicketOrder] = useState(null);
+  const [ikeepayOpen, setIkeepayOpen] = useState(false);
+  const [ikeepayLoading, setIkeepayLoading] = useState(false);
+
+  useEffect(() => {
+    api
+      .get('/payments/ikeepay/config')
+      .then((res) => setIkeepayConfig(res.data.data.ikeepay || {}))
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!ticket) return;
     setQuantity(1);
@@ -48,19 +64,23 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
     setEmail(user?.email || '');
     setError('');
     setPurchased(null);
+    setPendingTicketOrder(null);
+    setIkeepayOpen(false);
+    setIkeepayLoading(false);
   }, [ticket, user]);
 
   useEffect(() => {
     if (!ticket) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape' && !ikeepayOpen) onClose?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ticket, onClose]);
+  }, [ticket, ikeepayOpen, onClose]);
 
   if (!ticket) return null;
 
+  const useIkeepay = Boolean(ikeepayConfig.enabled && ikeepayConfig.publicKey);
   const maxQty = Math.max(1, Math.min(20, ticket.quantity || 1));
   const total = (ticket.price || 0) * quantity;
 
@@ -77,7 +97,7 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
       return;
     }
     if (mobileMoneyPhone.trim().length < 6) {
-      setError('Veuillez saisir votre numéro Mobile Money.');
+      setError('Veuillez saisir votre numéro de téléphone.');
       return;
     }
 
@@ -85,7 +105,8 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
     try {
       const res = await api.post(`/tickets/${ticket._id}/purchase`, {
         quantity,
-        mobileMoneyOperator: operator,
+        paymentMethod: useIkeepay ? 'ikeepay' : 'mobile_money',
+        mobileMoneyOperator: useIkeepay ? 'ikeepay' : operator,
         mobileMoneyPhone: mobileMoneyPhone.trim(),
         buyer: {
           fullName: fullName.trim(),
@@ -94,6 +115,14 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
         },
       });
       const { ticketOrder, remainingQuantity } = res.data.data;
+
+      if (useIkeepay) {
+        setPendingTicketOrder({ ticketOrder, remainingQuantity });
+        setIkeepayLoading(true);
+        setIkeepayOpen(true);
+        return;
+      }
+
       setPurchased(ticketOrder);
       toast.success('Ticket acheté !', `Code : ${ticketOrder.ticketCode}`);
       onSuccess?.(ticketOrder, remainingQuantity);
@@ -129,7 +158,7 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 <CheckCircle2 className="h-9 w-9" />
               </span>
               <h3 className="mt-4 text-2xl font-black tracking-tight">
-                Paiement Mobile Money confirmé !
+                Paiement confirmé !
               </h3>
               <p className="mt-1 text-sm text-muted-foreground">
                 Votre e-ticket est prêt. Conservez votre code d’accès pour l’entrée au concert.
@@ -160,8 +189,10 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Référence Mobile Money</p>
-                  <p className="font-mono text-xs font-bold">{purchased.paymentReference}</p>
+                  <p className="text-xs text-muted-foreground">Référence paiement</p>
+                  <p className="font-mono text-xs font-bold">
+                    {purchased.ikeepayRef || purchased.paymentReference || '—'}
+                  </p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Quantité</p>
@@ -211,6 +242,40 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
               </Button>
             </div>
           </div>
+        ) : pendingTicketOrder ? (
+          <div className="p-6 text-center sm:p-8">
+            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-500/15 text-amber-600">
+              <Clock className="h-8 w-8" />
+            </span>
+            <h3 className="mt-4 text-xl font-black">Paiement Ikeepay en attente</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Votre réservation{' '}
+              <span className="font-mono font-bold text-foreground">
+                {pendingTicketOrder.ticketOrder.ticketCode}
+              </span>{' '}
+              ({formatPrice(pendingTicketOrder.ticketOrder.total)}) est prête. Finalisez le
+              paiement pour activer votre e-ticket.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Button
+                disabled={ikeepayLoading}
+                onClick={() => {
+                  setIkeepayLoading(true);
+                  setIkeepayOpen(true);
+                }}
+              >
+                {ikeepayLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Smartphone className="h-4 w-4" />
+                )}
+                Payer avec Ikeepay
+              </Button>
+              <Button variant="outline" onClick={onClose}>
+                Fermer
+              </Button>
+            </div>
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 sm:p-8">
             <div className="flex items-start gap-4 pr-8">
@@ -234,7 +299,8 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 </div>
                 <h3 className="mt-1.5 text-xl font-black leading-tight">{ticket.title}</h3>
                 <p className="mt-1 text-lg font-extrabold text-primary">
-                  {formatPrice(ticket.price)} <span className="text-xs font-normal text-muted-foreground">/ ticket</span>
+                  {formatPrice(ticket.price)}{' '}
+                  <span className="text-xs font-normal text-muted-foreground">/ ticket</span>
                 </p>
               </div>
             </div>
@@ -270,42 +336,58 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 </div>
               </div>
 
-              <div>
-                <Label className="flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-primary" />
-                  Opérateur Mobile Money *
-                </Label>
-                <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {MOBILE_MONEY_OPERATORS.map((op) => {
-                    const active = operator === op.id;
-                    return (
-                      <button
-                        key={op.id}
-                        type="button"
-                        onClick={() => setOperator(op.id)}
-                        className={cn(
-                          'rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition-all',
-                          active
-                            ? 'border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20'
-                            : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'mx-auto mb-1.5 block h-2 w-8 rounded-full bg-gradient-to-r',
-                            op.accent
-                          )}
-                        />
-                        {op.label}
-                      </button>
-                    );
-                  })}
+              {useIkeepay ? (
+                <div className="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
+                    <Smartphone className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold">Paiement Mobile Money via Ikeepay</p>
+                    <p className="text-xs text-muted-foreground">
+                      MTN MoMo, Orange Money, Moov Money, Wave… interface sécurisée intégrée.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <Label className="flex items-center gap-2">
+                    <Smartphone className="h-4 w-4 text-primary" />
+                    Opérateur Mobile Money *
+                  </Label>
+                  <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {DIRECT_OPERATORS.map((op) => {
+                      const active = operator === op.id;
+                      return (
+                        <button
+                          key={op.id}
+                          type="button"
+                          onClick={() => setOperator(op.id)}
+                          className={cn(
+                            'rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition-all',
+                            active
+                              ? 'border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20'
+                              : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'mx-auto mb-1.5 block h-2 w-8 rounded-full bg-gradient-to-r',
+                              op.accent
+                            )}
+                          />
+                          {op.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="mm-phone">Numéro Mobile Money *</Label>
+                  <Label htmlFor="mm-phone">
+                    {useIkeepay ? 'Téléphone *' : 'Numéro Mobile Money *'}
+                  </Label>
                   <Input
                     id="mm-phone"
                     className="mt-1.5"
@@ -351,13 +433,15 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 <span className="text-2xl font-black text-primary">{formatPrice(total)}</span>
               </div>
 
-              <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-                {submitting ? (
+              <Button type="submit" size="lg" className="w-full" disabled={submitting || ikeepayLoading}>
+                {submitting || ikeepayLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    Payer {formatPrice(total)} par Mobile Money
+                    {useIkeepay
+                      ? `Payer ${formatPrice(total)} avec Ikeepay`
+                      : `Payer ${formatPrice(total)} par Mobile Money`}
                   </>
                 )}
               </Button>
@@ -370,6 +454,37 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
           </form>
         )}
       </div>
+
+      {pendingTicketOrder ? (
+        <IkeepayCheckoutOverlay
+          open={ikeepayOpen}
+          publicKey={ikeepayConfig.publicKey}
+          amount={pendingTicketOrder.ticketOrder.total}
+          currency={ikeepayConfig.currency || 'XOF'}
+          orderId={pendingTicketOrder.ticketOrder.ticketCode}
+          onReady={() => setIkeepayLoading(false)}
+          onSuccess={(result) => {
+            setIkeepayOpen(false);
+            setIkeepayLoading(false);
+            const paidOrder = result.record || {
+              ...pendingTicketOrder.ticketOrder,
+              paymentStatus: 'paid',
+            };
+            setPurchased(paidOrder);
+            toast.success('Paiement validé !', `Code : ${paidOrder.ticketCode}`);
+            onSuccess?.(paidOrder, pendingTicketOrder.remainingQuantity);
+          }}
+          onClose={() => {
+            setIkeepayOpen(false);
+            setIkeepayLoading(false);
+          }}
+          onError={(err) => {
+            setIkeepayOpen(false);
+            setIkeepayLoading(false);
+            toast.error('Vérification échouée', err.message);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

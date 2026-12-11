@@ -9,6 +9,9 @@ import uploadRoutes from './upload.routes.js';
 import contactRoutes from './contact.routes.js';
 import ticketRoutes from './ticket.routes.js';
 import concertBannerRoutes from './concertBanner.routes.js';
+import paymentRoutes from './payment.routes.js';
+import settingsRoutes from './settings.routes.js';
+import webhookRoutes from './webhook.routes.js';
 
 const router = Router();
 
@@ -22,5 +25,8 @@ router.use('/upload', uploadRoutes);
 router.use('/contact', contactRoutes);
 router.use('/tickets', ticketRoutes);
 router.use('/concert-banners', concertBannerRoutes);
+router.use('/payments', paymentRoutes);
+router.use('/settings', settingsRoutes);
+router.use('/webhooks', webhookRoutes);
 
 export default router;

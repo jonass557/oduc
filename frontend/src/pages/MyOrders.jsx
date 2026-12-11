@@ -1,28 +1,38 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, Loader2, ShoppingBag, Truck, CheckCircle2, CreditCard } from 'lucide-react';
+import { Package, Loader2, ShoppingBag, Truck, CheckCircle2, CreditCard, Smartphone } from 'lucide-react';
 import api from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import Reveal from '@/components/Reveal';
-import { formatDateTime, formatPrice, ORDER_STATUS_META, PAYMENT_METHOD_LABELS } from '@/lib/utils';
+import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
+import { useToast } from '@/components/ui/toast';
+import { formatDateTime, formatPrice, ORDER_STATUS_META, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_META } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { assetUrl } from '@/lib/assetUrl';
 
 const FLOW = ['pending', 'confirmed', 'processing', 'shipped', 'delivered'];
 
 export default function MyOrdersPage() {
+  const toast = useToast();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [payingOrder, setPayingOrder] = useState(null);
+  const [ikeepayOpen, setIkeepayOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get('/orders/mine');
+      const [res, ikpRes] = await Promise.all([
+        api.get('/orders/mine'),
+        api.get('/payments/ikeepay/config').catch(() => ({ data: { data: { ikeepay: {} } } })),
+      ]);
       setOrders(res.data.data.orders);
+      setIkeepayConfig(ikpRes.data.data.ikeepay || {});
     } catch (err) {
       setError(err.message);
     } finally {
@@ -159,20 +169,42 @@ export default function MyOrdersPage() {
                     )}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center gap-5 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1.5">
-                      <CreditCard className="h-3.5 w-3.5 text-primary" />
-                      {PAYMENT_METHOD_LABELS[order.paymentMethod]}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Truck className="h-3.5 w-3.5 text-primary" />
-                      {order.customer?.city || 'Livraison à domicile'}
-                    </span>
-                    {order.status === 'delivered' && (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600">
-                        <CheckCircle2 className="h-3.5 w-3.5" /> Commande livrée
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-5">
+                      <span className="inline-flex items-center gap-1.5">
+                        <CreditCard className="h-3.5 w-3.5 text-primary" />
+                        {PAYMENT_METHOD_LABELS[order.paymentMethod]}
                       </span>
-                    )}
+                      {order.paymentStatus && (
+                        <Badge variant={(PAYMENT_STATUS_META[order.paymentStatus] || PAYMENT_STATUS_META.pending).variant}>
+                          {(PAYMENT_STATUS_META[order.paymentStatus] || PAYMENT_STATUS_META.pending).label}
+                        </Badge>
+                      )}
+                      <span className="inline-flex items-center gap-1.5">
+                        <Truck className="h-3.5 w-3.5 text-primary" />
+                        {order.customer?.city || 'Livraison à domicile'}
+                      </span>
+                      {order.status === 'delivered' && (
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Commande livrée
+                        </span>
+                      )}
+                    </div>
+
+                    {order.paymentMethod === 'ikeepay' &&
+                    order.paymentStatus === 'pending' &&
+                    ikeepayConfig.enabled &&
+                    ikeepayConfig.publicKey ? (
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          setPayingOrder(order);
+                          setIkeepayOpen(true);
+                        }}
+                      >
+                        <Smartphone className="h-3.5 w-3.5" /> Payer via Ikeepay
+                      </Button>
+                    ) : null}
                   </div>
                 </div>
               </Reveal>
@@ -180,6 +212,31 @@ export default function MyOrdersPage() {
           })}
         </div>
       )}
+
+      {payingOrder ? (
+        <IkeepayCheckoutOverlay
+          open={ikeepayOpen}
+          publicKey={ikeepayConfig.publicKey}
+          amount={payingOrder.total}
+          currency={ikeepayConfig.currency || 'XOF'}
+          orderId={payingOrder.orderNumber}
+          onSuccess={() => {
+            setIkeepayOpen(false);
+            setPayingOrder(null);
+            toast.success('Paiement confirmé !', payingOrder.orderNumber);
+            load();
+          }}
+          onClose={() => {
+            setIkeepayOpen(false);
+            setPayingOrder(null);
+          }}
+          onError={(err) => {
+            setIkeepayOpen(false);
+            setPayingOrder(null);
+            toast.error('Vérification échouée', err.message);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

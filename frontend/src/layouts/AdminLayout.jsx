@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Ticket,
   Megaphone,
+  Settings,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -28,6 +29,7 @@ const NAV = [
   { to: '/admin/products', label: 'Produits', icon: Package },
   { to: '/admin/orders', label: 'Commandes', icon: ShoppingCart },
   { to: '/admin/users', label: 'Utilisateurs', icon: Users },
+  { to: '/admin/settings', label: 'Paramètres', icon: Settings },
 ];
 
 export default function AdminLayout() {

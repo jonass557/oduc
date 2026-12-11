@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
@@ -15,6 +15,7 @@ import {
   CreditCard,
   ShieldCheck,
   PartyPopper,
+  Clock,
 } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -26,6 +27,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import Reveal from '@/components/Reveal';
+import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
 import { cn, formatPrice } from '@/lib/utils';
 
 const checkoutSchema = z.object({
@@ -35,7 +37,7 @@ const checkoutSchema = z.object({
   address: z.string().min(5, 'Adresse requise'),
   city: z.string().optional(),
   notes: z.string().max(1000).optional(),
-  paymentMethod: z.enum(['mobile_money', 'cash_on_delivery']),
+  paymentMethod: z.enum(['ikeepay', 'mobile_money', 'cash_on_delivery']),
   mtnPhone: z.string().optional(),
 });
 
@@ -54,6 +56,10 @@ export default function CheckoutPage() {
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
+  const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [pendingIkeepayOrder, setPendingIkeepayOrder] = useState(null);
+  const [ikeepayOpen, setIkeepayOpen] = useState(false);
+  const [ikeepayLoading, setIkeepayLoading] = useState(false);
 
   const {
     register,
@@ -71,9 +77,22 @@ export default function CheckoutPage() {
     },
   });
 
+  useEffect(() => {
+    api
+      .get('/payments/ikeepay/config')
+      .then((res) => {
+        const cfg = res.data.data.ikeepay || {};
+        setIkeepayConfig(cfg);
+        if (cfg.enabled && cfg.publicKey) {
+          setValue('paymentMethod', 'ikeepay');
+        }
+      })
+      .catch(() => {});
+  }, [setValue]);
+
   const paymentMethod = watch('paymentMethod');
 
-  if (items.length === 0 && !done) {
+  if (items.length === 0 && !done && !pendingIkeepayOrder) {
     return (
       <div className="container py-24">
         <Reveal className="mx-auto max-w-md rounded-3xl border border-border/70 bg-card p-12 text-center shadow-soft">
@@ -86,6 +105,66 @@ export default function CheckoutPage() {
             <Link to="/boutique">Voir la boutique</Link>
           </Button>
         </Reveal>
+      </div>
+    );
+  }
+
+  if (pendingIkeepayOrder && !done) {
+    return (
+      <div className="container py-24">
+        <Reveal className="mx-auto max-w-lg rounded-3xl border border-amber-500/25 bg-card p-10 text-center shadow-soft">
+          <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-500/15 text-amber-600">
+            <Clock className="h-8 w-8" />
+          </span>
+          <h1 className="mt-6 text-2xl font-black">Paiement Ikeepay en attente</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Votre commande <span className="font-bold text-foreground">{pendingIkeepayOrder.orderNumber}</span>{' '}
+            d’un montant de <span className="font-bold text-primary">{formatPrice(pendingIkeepayOrder.total)}</span>{' '}
+            est enregistrée. Finalisez le paiement pour la confirmer.
+          </p>
+          <div className="mt-7 flex flex-wrap justify-center gap-3">
+            <Button
+              size="lg"
+              disabled={ikeepayLoading}
+              onClick={() => {
+                setIkeepayLoading(true);
+                setIkeepayOpen(true);
+              }}
+            >
+              {ikeepayLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Smartphone className="h-4 w-4" />}
+              Finaliser le paiement Ikeepay
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <Link to="/mes-commandes">Mes commandes</Link>
+            </Button>
+          </div>
+        </Reveal>
+
+        <IkeepayCheckoutOverlay
+          open={ikeepayOpen}
+          publicKey={ikeepayConfig.publicKey}
+          amount={pendingIkeepayOrder.total}
+          currency={ikeepayConfig.currency || 'XOF'}
+          orderId={pendingIkeepayOrder.orderNumber}
+          onReady={() => setIkeepayLoading(false)}
+          onSuccess={(result) => {
+            setIkeepayOpen(false);
+            setIkeepayLoading(false);
+            clearCart();
+            setDone(result.record || { ...pendingIkeepayOrder, paymentStatus: 'paid' });
+            setPendingIkeepayOrder(null);
+            toast.success('Paiement validé !', `Commande ${pendingIkeepayOrder.orderNumber}`);
+          }}
+          onClose={() => {
+            setIkeepayOpen(false);
+            setIkeepayLoading(false);
+          }}
+          onError={(err) => {
+            setIkeepayOpen(false);
+            setIkeepayLoading(false);
+            toast.error('Vérification échouée', err.message);
+          }}
+        />
       </div>
     );
   }
@@ -145,9 +224,18 @@ export default function CheckoutPage() {
         mtnPhone: data.paymentMethod === 'mobile_money' ? data.mtnPhone || data.phone : '',
       };
       const res = await api.post('/orders', payload);
+      const createdOrder = res.data.data.order;
+
+      if (data.paymentMethod === 'ikeepay') {
+        setPendingIkeepayOrder(createdOrder);
+        setIkeepayLoading(true);
+        setIkeepayOpen(true);
+        return;
+      }
+
       clearCart();
-      setDone(res.data.data.order);
-      toast.success('Commande passée !', `Commande ${res.data.data.order.orderNumber}`);
+      setDone(createdOrder);
+      toast.success('Commande passée !', `Commande ${createdOrder.orderNumber}`);
     } catch (err) {
       toast.error('Échec de la commande', err.message);
     } finally {
@@ -156,12 +244,23 @@ export default function CheckoutPage() {
   };
 
   const paymentOptions = [
-    {
-      value: 'mobile_money',
-      icon: Smartphone,
-      title: 'Mobile Money',
-      text: 'Orange Money, MTN, Moov…',
-    },
+    ...(ikeepayConfig.enabled && ikeepayConfig.publicKey
+      ? [
+          {
+            value: 'ikeepay',
+            icon: Smartphone,
+            title: 'Ikeepay (Mobile Money & Paiement en ligne)',
+            text: 'MTN, Orange Money, Moov, Wave… paiement sécurisé instantané',
+          },
+        ]
+      : [
+          {
+            value: 'mobile_money',
+            icon: Smartphone,
+            title: 'Mobile Money',
+            text: 'Orange Money, MTN, Moov…',
+          },
+        ]),
     {
       value: 'cash_on_delivery',
       icon: Banknote,

@@ -49,20 +49,25 @@ const ticketOrderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['mobile_money'],
+      enum: ['mobile_money', 'ikeepay'],
       default: 'mobile_money',
     },
     mobileMoneyOperator: {
       type: String,
-      enum: ['mtn', 'orange', 'moov', 'wave'],
-      required: true,
+      enum: ['mtn', 'orange', 'moov', 'wave', 'ikeepay', ''],
+      default: '',
     },
     mobileMoneyPhone: {
       type: String,
-      required: true,
       trim: true,
+      default: '',
     },
     paymentReference: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    ikeepayRef: {
       type: String,
       trim: true,
       default: '',

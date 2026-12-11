@@ -8,13 +8,13 @@ import {
   deleteOrder,
   getStats,
 } from '../controllers/order.controller.js';
-import { auth, admin } from '../middlewares/auth.middleware.js';
+import { auth, admin, optionalAuth } from '../middlewares/auth.middleware.js';
 import { validate, validateParams } from '../middlewares/validate.middleware.js';
 import { orderSchema, orderStatusSchema, paramsSchema } from '../validations/schemas.js';
 
 const router = Router();
 
-router.post('/', validate(orderSchema), createOrder);
+router.post('/', optionalAuth, validate(orderSchema), createOrder);
 router.get('/stats', auth, admin, getStats);
 router.get('/mine', auth, getMyOrders);
 

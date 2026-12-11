@@ -47,7 +47,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['mobile_money', 'cash_on_delivery'],
+      enum: ['ikeepay', 'mobile_money', 'cash_on_delivery'],
       required: true,
     },
     paymentStatus: {
@@ -56,6 +56,7 @@ const orderSchema = new mongoose.Schema(
       default: 'pending',
     },
     mtnPhone: { type: String, trim: true, default: '' },
+    ikeepayRef: { type: String, trim: true, default: '' },
   },
   { timestamps: true }
 );

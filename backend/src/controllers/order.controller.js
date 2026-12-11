@@ -4,6 +4,7 @@ import Service from '../models/Service.model.js';
 import Ticket from '../models/Ticket.model.js';
 import TicketOrder from '../models/TicketOrder.model.js';
 import ConcertBanner from '../models/ConcertBanner.model.js';
+import { getIkeepayConfig } from '../services/ikeepay.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok, created } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -29,6 +30,13 @@ const generateOrderNumber = async () => {
 
 export const createOrder = asyncHandler(async (req, res) => {
   const { items, customer, shippingFee = 0, paymentMethod, mtnPhone = '' } = req.body;
+
+  if (paymentMethod === 'ikeepay') {
+    const cfg = await getIkeepayConfig();
+    if (!cfg.enabled || !cfg.publicKey) {
+      throw new ApiError(400, 'Le paiement Ikeepay n’est pas encore configuré par l’administrateur');
+    }
+  }
 
   const productIds = [...new Set(items.map((i) => i.product))];
   const products = await Product.find({ _id: { $in: productIds } }).select('name price image stock isActive');

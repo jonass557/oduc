@@ -451,7 +451,7 @@ export default function AdminTickets() {
                     <strong>{order.mobileMoneyPhone}</strong>
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Réf : {order.paymentReference} · {formatDateTime(order.createdAt)}
+                    Réf : {order.ikeepayRef || order.paymentReference || 'En attente'} · {formatDateTime(order.createdAt)}
                   </p>
                 </div>
 

@@ -1,5 +1,6 @@
 import Ticket from '../models/Ticket.model.js';
 import TicketOrder from '../models/TicketOrder.model.js';
+import { getIkeepayConfig } from '../services/ikeepay.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok, created } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -81,7 +82,20 @@ export const deleteTicket = asyncHandler(async (req, res) => {
 });
 
 export const purchaseTicket = asyncHandler(async (req, res) => {
-  const { quantity, mobileMoneyOperator, mobileMoneyPhone, buyer } = req.body;
+  const {
+    quantity,
+    paymentMethod = 'mobile_money',
+    mobileMoneyOperator = 'mtn',
+    mobileMoneyPhone = '',
+    buyer,
+  } = req.body;
+
+  if (paymentMethod === 'ikeepay') {
+    const cfg = await getIkeepayConfig();
+    if (!cfg.enabled || !cfg.publicKey) {
+      throw new ApiError(400, 'Le paiement Ikeepay n’est pas encore configuré par l’administrateur');
+    }
+  }
 
   const ticket = await Ticket.findOneAndUpdate(
     {
@@ -109,7 +123,10 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
   const ticketCode = await generateTicketCode();
   const unitPrice = ticket.price;
   const total = unitPrice * quantity;
-  const paymentReference = `MM-${mobileMoneyOperator.toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+  const isIkeepay = paymentMethod === 'ikeepay';
+  const paymentReference = isIkeepay
+    ? ''
+    : `MM-${mobileMoneyOperator.toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
 
   const ticketOrder = await TicketOrder.create({
     ticketCode,
@@ -128,17 +145,19 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
     quantity,
     unitPrice,
     total,
-    paymentMethod: 'mobile_money',
-    mobileMoneyOperator,
-    mobileMoneyPhone,
+    paymentMethod,
+    mobileMoneyOperator: isIkeepay ? 'ikeepay' : mobileMoneyOperator,
+    mobileMoneyPhone: isIkeepay ? buyer.phone : mobileMoneyPhone,
     paymentReference,
-    paymentStatus: 'paid',
+    paymentStatus: isIkeepay ? 'pending' : 'paid',
   });
 
   created(
     res,
     { ticketOrder, remainingQuantity: ticket.quantity },
-    'Achat effectué par Mobile Money avec succès'
+    isIkeepay
+      ? 'Réservation créée — finalisez le paiement Ikeepay'
+      : 'Achat effectué par Mobile Money avec succès'
   );
 });
 

@@ -82,7 +82,7 @@ export const orderSchema = z.object({
   }),
   items: z.array(orderItemSchema).min(1, 'Le panier est vide'),
   shippingFee: z.number().min(0).optional().default(0),
-  paymentMethod: z.enum(['mobile_money', 'cash_on_delivery']),
+  paymentMethod: z.enum(['ikeepay', 'mobile_money', 'cash_on_delivery']),
   mtnPhone: z.string().optional().default(''),
 });
 
@@ -137,21 +137,42 @@ export const publishToggleSchema = z.object({
   isPublished: z.boolean().optional(),
 });
 
-export const ticketPurchaseSchema = z.object({
-  quantity: z.number().int().min(1, 'Quantité minimale : 1').max(20, 'Maximum 20 tickets par achat'),
-  mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave'], {
-    errorMap: () => ({ message: 'Choisissez un opérateur Mobile Money valide' }),
-  }),
-  mobileMoneyPhone: z.string().min(6, 'Numéro Mobile Money requis').max(30),
-  buyer: z.object({
-    fullName: z.string().min(2, 'Nom complet requis').max(120),
-    email: z.string().email('Email invalide'),
-    phone: z.string().min(6, 'Téléphone requis').max(30),
-  }),
-});
+export const ticketPurchaseSchema = z
+  .object({
+    quantity: z.number().int().min(1, 'Quantité minimale : 1').max(20, 'Maximum 20 tickets par achat'),
+    paymentMethod: z.enum(['ikeepay', 'mobile_money']).optional().default('mobile_money'),
+    mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'ikeepay']).optional().default('mtn'),
+    mobileMoneyPhone: z.string().max(30).optional().default(''),
+    buyer: z.object({
+      fullName: z.string().min(2, 'Nom complet requis').max(120),
+      email: z.string().email('Email invalide'),
+      phone: z.string().min(6, 'Téléphone requis').max(30),
+    }),
+  })
+  .superRefine((data, ctx) => {
+    if (data.paymentMethod === 'mobile_money' && (!data.mobileMoneyPhone || data.mobileMoneyPhone.trim().length < 6)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Numéro Mobile Money requis',
+        path: ['mobileMoneyPhone'],
+      });
+    }
+  });
 
 export const ticketOrderStatusSchema = z.object({
   paymentStatus: z.enum(['pending', 'paid', 'failed', 'cancelled']),
+});
+
+export const ikeepaySettingsSchema = z.object({
+  enabled: z.boolean().optional(),
+  publicKey: z.string().max(250).optional().default(''),
+  secretKey: z.string().max(250).optional().default(''),
+  currency: z.string().min(3).max(5).optional().default('XOF'),
+});
+
+export const ikeepayVerifySchema = z.object({
+  orderId: z.string().min(2, 'Identifiant de commande requis').max(100),
+  reference: z.string().max(150).optional().default(''),
 });
 
 export const paramsSchema = z.object({ id: idField });
