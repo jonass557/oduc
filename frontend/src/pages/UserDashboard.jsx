@@ -63,7 +63,7 @@ export default function UserDashboard() {
     setError(null);
     try {
       const [bannersRes, ticketsRes, myTicketsRes, myOrdersRes, ikpRes] = await Promise.all([
-        api.get('/concert-banners').catch(() => ({ data: { data: { banners: [] } } })),
+        api.get('/concert-banners?placement=tickets').catch(() => ({ data: { data: { banners: [] } } })),
         api.get('/tickets'),
         api.get('/tickets/orders/mine'),
         api.get('/orders/mine'),

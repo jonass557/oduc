@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 const NAV = [
   { to: '/admin', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
   { to: '/admin/tickets', label: 'Billets Concert', icon: Ticket },
-  { to: '/admin/banners', label: 'Bannières Concert', icon: Megaphone },
+  { to: '/admin/banners', label: 'Bannières & Carrousels', icon: Megaphone },
   { to: '/admin/services', label: 'Gestion Services', icon: Briefcase },
   { to: '/admin/categories', label: 'Catégories', icon: FolderTree },
   { to: '/admin/products', label: 'Gestion Produits', icon: Package },

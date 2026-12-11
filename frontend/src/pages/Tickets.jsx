@@ -34,7 +34,7 @@ export default function TicketsPage() {
     setError(null);
     try {
       const [bannersRes, ticketsRes] = await Promise.all([
-        api.get('/concert-banners').catch(() => ({ data: { data: { banners: [] } } })),
+        api.get('/concert-banners?placement=tickets').catch(() => ({ data: { data: { banners: [] } } })),
         api.get('/tickets'),
       ]);
       setBanners(bannersRes.data.data.banners || []);

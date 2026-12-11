@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   Pencil,
@@ -16,6 +16,8 @@ import {
   X,
   ImageIcon,
   Save,
+  Home as HomeIcon,
+  Ticket as TicketIcon,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
@@ -24,6 +26,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Select } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
@@ -33,31 +36,35 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import Reveal from '@/components/Reveal';
 import useConfirm from '@/hooks/useConfirm';
 import { assetUrl } from '@/lib/assetUrl';
+import { cn } from '@/lib/utils';
 
-const INITIAL_FORM = {
+const makeInitialForm = (placement = 'home') => ({
   title: '',
   subtitle: '',
   eventDate: '',
   venue: '',
   fileUrl: '',
   fileType: 'image',
-  ctaText: 'Acheter un ticket',
+  ctaText: placement === 'home' ? 'Découvrir' : 'Acheter un billet',
+  ctaLink: placement === 'home' ? '/services' : '',
+  placement,
   order: 0,
   isPublished: true,
-};
+});
 
 export default function AdminBanners() {
   const toast = useToast();
   const confirm = useConfirm();
   const fileRef = useRef(null);
 
+  const [activeTab, setActiveTab] = useState('home');
   const [banners, setBanners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState(INITIAL_FORM);
+  const [form, setForm] = useState(() => makeInitialForm('home'));
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [previewBanner, setPreviewBanner] = useState(null);
@@ -79,9 +86,20 @@ export default function AdminBanners() {
     load();
   }, [load]);
 
+  const homeBanners = useMemo(
+    () => banners.filter((b) => b.placement === 'home'),
+    [banners]
+  );
+  const ticketBanners = useMemo(
+    () => banners.filter((b) => b.placement !== 'home'),
+    [banners]
+  );
+
+  const displayedBanners = activeTab === 'home' ? homeBanners : ticketBanners;
+
   const openCreate = () => {
     setEditingId(null);
-    setForm(INITIAL_FORM);
+    setForm(makeInitialForm(activeTab));
     setShowForm(true);
   };
 
@@ -94,7 +112,9 @@ export default function AdminBanners() {
       venue: banner.venue || '',
       fileUrl: banner.fileUrl || '',
       fileType: banner.fileType || 'image',
-      ctaText: banner.ctaText || 'Acheter un ticket',
+      ctaText: banner.ctaText || 'Découvrir',
+      ctaLink: banner.ctaLink || '',
+      placement: banner.placement === 'home' ? 'home' : 'tickets',
       order: banner.order || 0,
       isPublished: Boolean(banner.isPublished),
     });
@@ -141,11 +161,12 @@ export default function AdminBanners() {
         const res = await api.post('/concert-banners', payload);
         const created = res.data.data.banner;
         setBanners((prev) => [created, ...prev]);
-        toast.success('Bannière publiée', created.title);
+        toast.success('Bannière enregistrée', created.title);
       }
+      setActiveTab(payload.placement === 'home' ? 'home' : 'tickets');
       setShowForm(false);
       setEditingId(null);
-      setForm(INITIAL_FORM);
+      setForm(makeInitialForm(activeTab));
     } catch (err) {
       toast.error('Enregistrement impossible', err.message);
     } finally {
@@ -161,7 +182,7 @@ export default function AdminBanners() {
       const updated = res.data.data.banner;
       setBanners((prev) => prev.map((b) => (b._id === banner._id ? updated : b)));
       toast.success(
-        updated.isPublished ? 'Bannière publiée sur l’accueil' : 'Bannière masquée',
+        updated.isPublished ? 'Bannière publiée' : 'Bannière masquée',
         updated.title
       );
     } catch (err) {
@@ -183,14 +204,45 @@ export default function AdminBanners() {
     <div className="space-y-6">
       <AdminPageHeader
         icon={Megaphone}
-        title="Bannières & Fichiers Publicitaires"
-        description="Publiez les affiches, vidéos promotionnelles ou flyers PDF du concert sur la page d’accueil."
+        title="Bannières & Carrousels Publicitaires"
+        description="Gérez séparément le carrousel général (au-dessus des Services) et le carrousel de la section Billets."
         actions={
           <Button onClick={openCreate}>
-            <Plus className="h-4 w-4" /> Nouvelle bannière / fichier
+            <Plus className="h-4 w-4" /> Nouvelle bannière
           </Button>
         }
       />
+
+      {/* Onglets Carrousel Accueil vs Carrousel Billets */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('home')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all',
+            activeTab === 'home'
+              ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
+              : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-primary'
+          )}
+        >
+          <HomeIcon className="h-3.5 w-3.5" />
+          Carrousel Accueil — au-dessus des Services ({homeBanners.length})
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('tickets')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all',
+            activeTab === 'tickets'
+              ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
+              : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-primary'
+          )}
+        >
+          <TicketIcon className="h-3.5 w-3.5" />
+          Carrousel Section Billets &amp; Billetterie ({ticketBanners.length})
+        </button>
+      </div>
 
       {showForm ? (
         <form
@@ -200,10 +252,10 @@ export default function AdminBanners() {
           <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
             <div>
               <h2 className="text-lg font-extrabold">
-                {editingId ? 'Modifier la bannière' : 'Publier une bannière / fichier publicitaire'}
+                {editingId ? 'Modifier la bannière' : 'Ajouter une bannière / fichier publicitaire'}
               </h2>
               <p className="text-xs text-muted-foreground">
-                Formats acceptés : Images (JPG, PNG, WebP, GIF), Vidéos (MP4, WebM) ou Flyer PDF.
+                Images (JPG, PNG, WebP, GIF), Vidéos (MP4, WebM) ou Flyer PDF.
               </p>
             </div>
             <Button
@@ -221,7 +273,20 @@ export default function AdminBanners() {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="bn-title">Titre du concert / bannière *</Label>
+              <Label htmlFor="bn-placement">Emplacement du carrousel *</Label>
+              <Select
+                id="bn-placement"
+                className="mt-1.5"
+                value={form.placement}
+                onChange={(e) => setForm((p) => ({ ...p, placement: e.target.value }))}
+              >
+                <option value="home">Carrousel Page d’accueil (au-dessus des Services)</option>
+                <option value="tickets">Carrousel Section Billets &amp; Billetterie</option>
+              </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="bn-title">Titre de la bannière *</Label>
               <Input
                 id="bn-title"
                 className="mt-1.5"
@@ -237,14 +302,25 @@ export default function AdminBanners() {
               <Input
                 id="bn-cta"
                 className="mt-1.5"
-                placeholder="Acheter un ticket"
+                placeholder="Découvrir / Acheter un billet"
                 value={form.ctaText}
                 onChange={(e) => setForm((p) => ({ ...p, ctaText: e.target.value }))}
               />
             </div>
 
             <div>
-              <Label htmlFor="bn-date">Date &amp; heure</Label>
+              <Label htmlFor="bn-link">Lien du bouton (optionnel)</Label>
+              <Input
+                id="bn-link"
+                className="mt-1.5"
+                placeholder="/services, /boutique, /billetterie…"
+                value={form.ctaLink}
+                onChange={(e) => setForm((p) => ({ ...p, ctaLink: e.target.value }))}
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="bn-date">Date / Sous-info</Label>
               <Input
                 id="bn-date"
                 className="mt-1.5"
@@ -255,7 +331,7 @@ export default function AdminBanners() {
             </div>
 
             <div>
-              <Label htmlFor="bn-venue">Lieu</Label>
+              <Label htmlFor="bn-venue">Lieu / Précision</Label>
               <Input
                 id="bn-venue"
                 className="mt-1.5"
@@ -266,19 +342,18 @@ export default function AdminBanners() {
             </div>
 
             <div className="sm:col-span-2">
-              <Label htmlFor="bn-sub">Texte publicitaire / Sous-titre</Label>
+              <Label htmlFor="bn-sub">Texte publicitaire / Description</Label>
               <Textarea
                 id="bn-sub"
                 rows={3}
                 className="mt-1.5"
-                placeholder="Vivez une soirée exceptionnelle avec nos artistes invités…"
+                placeholder="Vivez une expérience exceptionnelle…"
                 value={form.subtitle}
                 onChange={(e) => setForm((p) => ({ ...p, subtitle: e.target.value }))}
               />
             </div>
           </div>
 
-          {/* Upload média bannière */}
           <div className="rounded-2xl border border-border/70 bg-muted/30 p-4">
             <Label className="block">Bannière ou fichier publicitaire *</Label>
             <div className="mt-3 flex flex-wrap items-start gap-4">
@@ -332,7 +407,7 @@ export default function AdminBanners() {
           <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
             <Checkbox
               id="bn-publish"
-              label="Publier immédiatement sur la page d’accueil"
+              label="Publier immédiatement dans le carrousel"
               checked={form.isPublished}
               onChange={(e) => setForm((p) => ({ ...p, isPublished: e.target.checked }))}
             />
@@ -365,11 +440,15 @@ export default function AdminBanners() {
         </div>
       ) : error ? (
         <ErrorState title="Chargement impossible" message={error} onRetry={load} />
-      ) : banners.length === 0 ? (
+      ) : displayedBanners.length === 0 ? (
         <EmptyState
           icon={Megaphone}
-          title="Aucune bannière publiée"
-          description="Ajoutez une bannière, affiche ou vidéo publicitaire pour promouvoir le concert sur la page d’accueil."
+          title={
+            activeTab === 'home'
+              ? 'Aucune bannière pour le carrousel général'
+              : 'Aucune bannière pour le carrousel des billets'
+          }
+          description="Ajoutez une bannière publicitaire pour qu’elle défile automatiquement dans ce carrousel."
           action={
             <Button onClick={openCreate}>
               <Plus className="h-4 w-4" /> Ajouter une bannière
@@ -378,7 +457,7 @@ export default function AdminBanners() {
         />
       ) : (
         <div className="grid gap-5 md:grid-cols-2">
-          {banners.map((banner, index) => (
+          {displayedBanners.map((banner, index) => (
             <Reveal
               key={banner._id}
               delay={index * 60}
@@ -416,7 +495,7 @@ export default function AdminBanners() {
                     {banner.fileType || 'image'}
                   </Badge>
                   <Badge variant={banner.isPublished ? 'success' : 'secondary'}>
-                    {banner.isPublished ? 'Publiée sur l’accueil' : 'Masquée'}
+                    {banner.isPublished ? 'Publiée' : 'Masquée'}
                   </Badge>
                 </div>
               </div>
@@ -497,7 +576,6 @@ export default function AdminBanners() {
         </div>
       )}
 
-      {/* Modal aperçu bannière */}
       {previewBanner ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div

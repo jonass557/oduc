@@ -30,6 +30,7 @@ const settingSchema = new mongoose.Schema(
     seedMeta: {
       initialSeeded: { type: Boolean, default: false },
       concertSeeded: { type: Boolean, default: false },
+      homeBannersSeeded: { type: Boolean, default: false },
     },
   },
   { timestamps: true }

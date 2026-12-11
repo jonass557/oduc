@@ -26,6 +26,7 @@ import SectionHeading from '@/components/SectionHeading';
 import ProductCard from '@/components/ProductCard';
 import ServiceCard from '@/components/ServiceCard';
 import ConcertSection from '@/components/ConcertSection';
+import BannerCarousel from '@/components/BannerCarousel';
 
 const FEATURES = [
   {
@@ -89,6 +90,7 @@ const TESTIMONIALS = [
 export default function HomePage() {
   const [services, setServices] = useState([]);
   const [products, setProducts] = useState([]);
+  const [homeBanners, setHomeBanners] = useState([]);
   const [concertBanners, setConcertBanners] = useState([]);
   const [concertTickets, setConcertTickets] = useState([]);
   const [counts, setCounts] = useState({ products: 0, services: 0, categories: 0 });
@@ -99,13 +101,19 @@ export default function HomePage() {
     setLoading(true);
     setError(null);
     try {
-      const [servicesRes, productsRes, categoriesRes, bannersRes, ticketsRes] = await Promise.all([
-        api.get('/services?active=true'),
-        api.get('/products?featured=true'),
-        api.get('/categories?active=true'),
-        api.get('/concert-banners').catch(() => ({ data: { data: { banners: [] } } })),
-        api.get('/tickets').catch(() => ({ data: { data: { tickets: [] } } })),
-      ]);
+      const [servicesRes, productsRes, categoriesRes, homeBannersRes, ticketBannersRes, ticketsRes] =
+        await Promise.all([
+          api.get('/services?active=true'),
+          api.get('/products?featured=true'),
+          api.get('/categories?active=true'),
+          api
+            .get('/concert-banners?placement=home')
+            .catch(() => ({ data: { data: { banners: [] } } })),
+          api
+            .get('/concert-banners?placement=tickets')
+            .catch(() => ({ data: { data: { banners: [] } } })),
+          api.get('/tickets').catch(() => ({ data: { data: { tickets: [] } } })),
+        ]);
 
       const allServices = servicesRes.data.data.services || [];
       const featuredProducts = productsRes.data.data.products || [];
@@ -113,7 +121,8 @@ export default function HomePage() {
 
       setServices(allServices);
       setProducts(featuredProducts);
-      setConcertBanners(bannersRes.data.data.banners || []);
+      setHomeBanners(homeBannersRes.data.data.banners || []);
+      setConcertBanners(ticketBannersRes.data.data.banners || []);
       setConcertTickets(ticketsRes.data.data.tickets || []);
       setCounts({
         products: featuredProducts.length,
@@ -221,18 +230,45 @@ export default function HomePage() {
               </p>
 
               <div className="mt-6 grid grid-cols-3 gap-2.5">
-                <div className="h-12 rounded-xl bg-brand-500 shadow-sm" title="#0B9D90" />
-                <div className="h-12 rounded-xl bg-accent shadow-sm" title="#8EFBF5" />
-                <div className="h-12 rounded-xl bg-brand-900 shadow-sm" title="#0D2F2C" />
+                <Link
+                  to="/services"
+                  className="group flex flex-col justify-between rounded-xl bg-brand-500 p-3 text-white shadow-sm transition-transform hover:-translate-y-0.5"
+                >
+                  <Briefcase className="h-4 w-4 text-white/90" />
+                  <div className="mt-2">
+                    <p className="text-base font-black leading-none">{counts.services || 8}+</p>
+                    <p className="mt-1 text-[11px] font-semibold text-white/90">Services</p>
+                  </div>
+                </Link>
+                <Link
+                  to="/boutique"
+                  className="group flex flex-col justify-between rounded-xl bg-accent p-3 text-brand-900 shadow-sm transition-transform hover:-translate-y-0.5"
+                >
+                  <Store className="h-4 w-4 text-brand-900" />
+                  <div className="mt-2">
+                    <p className="text-base font-black leading-none">{counts.products || 10}+</p>
+                    <p className="mt-1 text-[11px] font-semibold text-brand-900/90">Produits</p>
+                  </div>
+                </Link>
+                <Link
+                  to="/billetterie"
+                  className="group flex flex-col justify-between rounded-xl bg-brand-900 p-3 text-white shadow-sm transition-transform hover:-translate-y-0.5"
+                >
+                  <TicketIcon className="h-4 w-4 text-accent" />
+                  <div className="mt-2">
+                    <p className="text-base font-black leading-none">{concertTickets.length || 4}</p>
+                    <p className="mt-1 text-[11px] font-semibold text-brand-100">Billets</p>
+                  </div>
+                </Link>
               </div>
 
               <div className="mt-6 flex items-center gap-2 rounded-xl bg-primary/5 px-4 py-3 text-sm font-semibold text-primary">
-                <ShieldCheck className="h-4 w-4" />
+                <ShieldCheck className="h-4 w-4 shrink-0" />
                 Qualité, confiance et proximité
               </div>
             </div>
 
-            <div className="animate-float absolute -left-4 bottom-8 hidden rounded-2xl border border-border/70 bg-background/95 px-4 py-3 shadow-soft backdrop-blur sm:block">
+            <div className="animate-float absolute -bottom-5 left-6 hidden rounded-2xl border border-border/70 bg-background/95 px-4 py-3 shadow-soft backdrop-blur sm:block">
               <div className="flex items-center gap-2">
                 <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-500/10 text-emerald-600">
                   <CheckCircle2 className="h-4 w-4" />
@@ -285,54 +321,20 @@ export default function HomePage() {
       </section>
 
       {/* ------------------------------------------------------------------ */}
-      {/* Billetterie Concert & Bannières                                     */}
+      {/* Carrousel général de la page d'accueil (au-dessus des services)     */}
       {/* ------------------------------------------------------------------ */}
-      <ConcertSection
-        banners={concertBanners}
-        tickets={concertTickets}
-        onTicketPurchased={(ticketId, remainingQuantity) => {
-          setConcertTickets((prev) =>
-            prev.map((t) =>
-              t._id === ticketId && typeof remainingQuantity === 'number'
-                ? { ...t, quantity: remainingQuantity, soldCount: (t.soldCount || 0) + 1 }
-                : t
-            )
-          );
-        }}
-      />
-
-      {/* ------------------------------------------------------------------ */}
-      {/* Avantages                                                           */}
-      {/* ------------------------------------------------------------------ */}
-      <section className="container py-20">
-        <SectionHeading
-          eyebrow="Pourquoi Oduc"
-          icon={Sparkles}
-          title="Une expérience simple, fiable et complète"
-          description="Des services pensés pour vous accompagner et une boutique qui vous facilite la vie."
-        />
-
-        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {FEATURES.map((feature, index) => (
-            <Reveal
-              key={feature.title}
-              delay={index * 90}
-              className="card-lift group rounded-2xl border border-border/70 bg-card p-6 shadow-soft hover:border-primary/40"
-            >
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary transition-colors duration-300 group-hover:bg-gradient-to-br group-hover:from-brand-500 group-hover:to-brand-700 group-hover:text-white">
-                <feature.icon className="h-6 w-6" />
-              </span>
-              <h3 className="mt-5 text-lg font-bold">{feature.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{feature.text}</p>
-            </Reveal>
-          ))}
-        </div>
-      </section>
+      {homeBanners.length > 0 ? (
+        <section className="container pt-14">
+          <Reveal>
+            <BannerCarousel banners={homeBanners} eyebrow="À la une · Oduc" />
+          </Reveal>
+        </section>
+      ) : null}
 
       {/* ------------------------------------------------------------------ */}
       {/* Services en vedette                                                 */}
       {/* ------------------------------------------------------------------ */}
-      <section className="relative overflow-hidden border-y border-border/60 bg-muted/30 py-20">
+      <section className="relative overflow-hidden border-y border-border/60 bg-muted/30 py-20 mt-14">
         <div className="pointer-events-none absolute -right-24 top-1/2 h-72 w-72 -translate-y-1/2 rounded-full bg-accent/30 blur-3xl" />
         <div className="container relative">
           <div className="flex flex-wrap items-end justify-between gap-6">
@@ -379,6 +381,51 @@ export default function HomePage() {
               ))}
             </div>
           )}
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Billetterie Concert & Bannières (distinctes du carrousel général)   */}
+      {/* ------------------------------------------------------------------ */}
+      <ConcertSection
+        banners={concertBanners}
+        tickets={concertTickets}
+        onTicketPurchased={(ticketId, remainingQuantity) => {
+          setConcertTickets((prev) =>
+            prev.map((t) =>
+              t._id === ticketId && typeof remainingQuantity === 'number'
+                ? { ...t, quantity: remainingQuantity, soldCount: (t.soldCount || 0) + 1 }
+                : t
+            )
+          );
+        }}
+      />
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Avantages                                                           */}
+      {/* ------------------------------------------------------------------ */}
+      <section className="container py-20">
+        <SectionHeading
+          eyebrow="Pourquoi Oduc"
+          icon={Sparkles}
+          title="Une expérience simple, fiable et complète"
+          description="Des services pensés pour vous accompagner et une boutique qui vous facilite la vie."
+        />
+
+        <div className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {FEATURES.map((feature, index) => (
+            <Reveal
+              key={feature.title}
+              delay={index * 90}
+              className="card-lift group rounded-2xl border border-border/70 bg-card p-6 shadow-soft hover:border-primary/40"
+            >
+              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary transition-colors duration-300 group-hover:bg-gradient-to-br group-hover:from-brand-500 group-hover:to-brand-700 group-hover:text-white">
+                <feature.icon className="h-6 w-6" />
+              </span>
+              <h3 className="mt-5 text-lg font-bold">{feature.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{feature.text}</p>
+            </Reveal>
+          ))}
         </div>
       </section>
 

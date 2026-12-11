@@ -5,7 +5,7 @@ import asyncHandler from '../utils/asyncHandler.js';
 
 export const getConcertBanners = asyncHandler(async (req, res) => {
   const isAdmin = req.user?.role === 'admin';
-  const { published } = req.query;
+  const { published, placement } = req.query;
 
   const filter = {};
   if (!isAdmin) {
@@ -14,6 +14,12 @@ export const getConcertBanners = asyncHandler(async (req, res) => {
     filter.isPublished = true;
   } else if (published === 'false') {
     filter.isPublished = false;
+  }
+
+  if (placement === 'home') {
+    filter.placement = 'home';
+  } else if (placement === 'tickets') {
+    filter.$or = [{ placement: 'tickets' }, { placement: { $exists: false } }];
   }
 
   const banners = await ConcertBanner.find(filter).sort({ order: 1, createdAt: -1 });

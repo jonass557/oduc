@@ -42,6 +42,17 @@ const concertBannerSchema = new mongoose.Schema(
       maxlength: [60, 'Le texte du bouton est trop long'],
       default: 'Acheter un ticket',
     },
+    ctaLink: {
+      type: String,
+      trim: true,
+      maxlength: [250, 'Le lien est trop long'],
+      default: '',
+    },
+    placement: {
+      type: String,
+      enum: ['home', 'tickets'],
+      default: 'tickets',
+    },
     isPublished: {
       type: Boolean,
       default: true,

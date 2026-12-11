@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -8,15 +9,20 @@ import {
   ExternalLink,
   Megaphone,
   Ticket as TicketIcon,
+  ArrowRight,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { assetUrl } from '@/lib/assetUrl';
 import { cn } from '@/lib/utils';
 
 /**
- * Carrousel automatique des bannières et fichiers publicitaires du concert.
+ * Carrousel automatique des bannières et fichiers publicitaires.
  */
-export default function BannerCarousel({ banners = [], onCtaClick }) {
+export default function BannerCarousel({
+  banners = [],
+  onCtaClick,
+  eyebrow = 'Annonce officielle',
+}) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
@@ -92,7 +98,7 @@ export default function BannerCarousel({ banners = [], onCtaClick }) {
               <div className="relative">
                 <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-bold uppercase tracking-wider text-accent">
                   <Megaphone className="h-3.5 w-3.5" />
-                  Annonce officielle
+                  {eyebrow}
                 </span>
 
                 <h3 className="mt-4 text-balance text-2xl font-black leading-tight sm:text-3xl">
@@ -123,14 +129,27 @@ export default function BannerCarousel({ banners = [], onCtaClick }) {
                 )}
 
                 <div className="mt-7 flex flex-wrap items-center gap-3">
-                  <Button
-                    size="lg"
-                    onClick={onCtaClick}
-                    className="bg-white text-brand-900 hover:bg-brand-50 hover:brightness-100"
-                  >
-                    <TicketIcon className="h-4 w-4" />
-                    {banner.ctaText || 'Acheter un ticket'}
-                  </Button>
+                  {banner.ctaLink ? (
+                    <Button
+                      asChild
+                      size="lg"
+                      className="bg-white text-brand-900 hover:bg-brand-50 hover:brightness-100"
+                    >
+                      <Link to={banner.ctaLink}>
+                        {banner.ctaText || 'Découvrir'}
+                        <ArrowRight className="h-4 w-4" />
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button
+                      size="lg"
+                      onClick={onCtaClick}
+                      className="bg-white text-brand-900 hover:bg-brand-50 hover:brightness-100"
+                    >
+                      <TicketIcon className="h-4 w-4" />
+                      {banner.ctaText || 'Acheter un ticket'}
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>

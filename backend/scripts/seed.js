@@ -678,6 +678,48 @@ const CONTACT_MESSAGES = [
   },
 ];
 
+const HOME_BANNERS = [
+  {
+    title: 'Solutions Digitales & Services Sur Mesure',
+    subtitle:
+      'Conception de sites web, applications mobiles, identité visuelle et marketing digital pour propulser votre activité.',
+    eventDate: 'Accompagnement personnalisé',
+    venue: 'Équipe Oduc · Abidjan & à distance',
+    fileType: 'image',
+    ctaText: 'Découvrir nos services',
+    ctaLink: '/services',
+    placement: 'home',
+    isPublished: true,
+    order: 1,
+  },
+  {
+    title: 'Boutique Oduc — Nouveautés & Offres',
+    subtitle:
+      'Électronique, informatique, mode, beauté et maison : des articles sélectionnés avec paiement Mobile Money ou à la livraison.',
+    eventDate: 'Livraison rapide 24h – 72h',
+    venue: 'Disponible partout en Côte d’Ivoire',
+    fileType: 'image',
+    ctaText: 'Explorer la boutique',
+    ctaLink: '/boutique',
+    placement: 'home',
+    isPublished: true,
+    order: 2,
+  },
+  {
+    title: 'Besoin d’un devis ou d’une assistance ?',
+    subtitle:
+      'Discutez directement avec notre équipe via WhatsApp ou le formulaire de contact pour démarrer votre projet.',
+    eventDate: 'Support réactif 7j/7',
+    venue: 'Contact direct WhatsApp & Email',
+    fileType: 'image',
+    ctaText: 'Nous contacter',
+    ctaLink: '/contact',
+    placement: 'home',
+    isPublished: true,
+    order: 3,
+  },
+];
+
 const CONCERT_BANNERS = [
   {
     title: 'Grand Concert Oduc Live 2026',
@@ -687,6 +729,7 @@ const CONCERT_BANNERS = [
     venue: 'Palais de la Culture, Treichville — Abidjan',
     fileType: 'image',
     ctaText: 'Réserver mon billet',
+    placement: 'tickets',
     isPublished: true,
     order: 1,
   },
@@ -698,6 +741,7 @@ const CONCERT_BANNERS = [
     venue: 'Palais de la Culture, Abidjan',
     fileType: 'image',
     ctaText: 'Voir les Pass VIP',
+    placement: 'tickets',
     isPublished: true,
     order: 2,
   },
@@ -709,6 +753,7 @@ const CONCERT_BANNERS = [
     venue: 'E-Ticket instantané sur votre Dashboard',
     fileType: 'image',
     ctaText: 'Acheter un billet',
+    placement: 'tickets',
     isPublished: true,
     order: 3,
   },
@@ -773,17 +818,17 @@ const ensureSeedAssets = () =>
   generateImages({
     products: PRODUCTS,
     services: SERVICES,
-    banners: CONCERT_BANNERS,
+    banners: [...HOME_BANNERS, ...CONCERT_BANNERS],
     tickets: TICKETS,
   });
 
-const seedData = async ({ onlyConcert = false } = {}) => {
+const seedData = async ({ onlyConcert = false, onlyHomeBanners = false } = {}) => {
   const images = ensureSeedAssets();
   console.log(
     `[Seed] Visuels générés : ${images.products + images.services + images.banners + images.tickets} (${images.dir})`
   );
 
-  if (!onlyConcert) {
+  if (!onlyConcert && !onlyHomeBanners) {
     /* ------------------------------- Utilisateurs ------------------------------ */
     const existingUsers = await User.countDocuments();
     if (existingUsers === 0) {
@@ -889,21 +934,37 @@ const seedData = async ({ onlyConcert = false } = {}) => {
   }
 
   /* --------------------------- Bannières & Billets --------------------------- */
-  let bannersCreated = 0;
-  for (const banner of CONCERT_BANNERS) {
-    const existing = await ConcertBanner.findOne({ title: banner.title });
-    if (!existing) {
-      await ConcertBanner.create(banner);
-      bannersCreated += 1;
+  let homeBannersCreated = 0;
+  if (!onlyConcert || onlyHomeBanners) {
+    for (const banner of HOME_BANNERS) {
+      const existing = await ConcertBanner.findOne({ title: banner.title, placement: 'home' });
+      if (!existing) {
+        await ConcertBanner.create(banner);
+        homeBannersCreated += 1;
+      }
     }
   }
 
+  let bannersCreated = 0;
   let ticketsCreated = 0;
-  for (const ticket of TICKETS) {
-    const existing = await Ticket.findOne({ title: ticket.title });
-    if (!existing) {
-      await Ticket.create(ticket);
-      ticketsCreated += 1;
+  if (!onlyHomeBanners) {
+    for (const banner of CONCERT_BANNERS) {
+      const existing = await ConcertBanner.findOne({ title: banner.title });
+      if (!existing) {
+        await ConcertBanner.create(banner);
+        bannersCreated += 1;
+      } else if (!existing.placement) {
+        existing.placement = 'tickets';
+        await existing.save();
+      }
+    }
+
+    for (const ticket of TICKETS) {
+      const existing = await Ticket.findOne({ title: ticket.title });
+      if (!existing) {
+        await Ticket.create(ticket);
+        ticketsCreated += 1;
+      }
     }
   }
 
@@ -913,13 +974,14 @@ const seedData = async ({ onlyConcert = false } = {}) => {
       $set: {
         'seedMeta.initialSeeded': true,
         'seedMeta.concertSeeded': true,
+        'seedMeta.homeBannersSeeded': true,
       },
     },
     { upsert: true }
   );
 
   console.log(
-    `[Seed] Bannières concert : ${bannersCreated} créées · Billets : ${ticketsCreated} créés`
+    `[Seed] Bannières accueil : ${homeBannersCreated} · Bannières billets : ${bannersCreated} · Billets : ${ticketsCreated}`
   );
 };
 
@@ -933,20 +995,27 @@ const ensureDatabaseBootstrapped = async () => {
   if (userCount === 0 && !setting?.seedMeta?.initialSeeded) {
     console.log('[Bootstrap] Base vide détectée — injection des données initiales…');
     await seedData({ onlyConcert: false });
-  } else if (!setting?.seedMeta?.concertSeeded) {
-    const [bannerCount, ticketCount] = await Promise.all([
-      ConcertBanner.countDocuments(),
-      Ticket.countDocuments(),
-    ]);
-    if (bannerCount === 0 && ticketCount === 0) {
-      console.log('[Bootstrap] Injection initiale des bannières et billets de concert…');
-      await seedData({ onlyConcert: true });
-    } else {
-      await Setting.findOneAndUpdate(
-        { key: 'global' },
-        { $set: { 'seedMeta.concertSeeded': true } },
-        { upsert: true }
-      );
+  } else {
+    if (!setting?.seedMeta?.concertSeeded) {
+      const [bannerCount, ticketCount] = await Promise.all([
+        ConcertBanner.countDocuments({ $or: [{ placement: 'tickets' }, { placement: { $exists: false } }] }),
+        Ticket.countDocuments(),
+      ]);
+      if (bannerCount === 0 && ticketCount === 0) {
+        await seedData({ onlyConcert: true });
+      }
+    }
+    if (!setting?.seedMeta?.homeBannersSeeded) {
+      const homeCount = await ConcertBanner.countDocuments({ placement: 'home' });
+      if (homeCount === 0) {
+        await seedData({ onlyHomeBanners: true });
+      } else {
+        await Setting.findOneAndUpdate(
+          { key: 'global' },
+          { $set: { 'seedMeta.homeBannersSeeded': true } },
+          { upsert: true }
+        );
+      }
     }
   }
 };

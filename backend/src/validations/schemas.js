@@ -111,6 +111,8 @@ export const concertBannerSchema = z.object({
   fileUrl: z.string().min(1, 'La bannière ou le fichier publicitaire est requis'),
   fileType: z.enum(['image', 'video', 'pdf']).optional().default('image'),
   ctaText: z.string().max(60).optional().default('Acheter un ticket'),
+  ctaLink: z.string().max(250).optional().default(''),
+  placement: z.enum(['home', 'tickets']).optional().default('tickets'),
   isPublished: z.boolean().optional().default(true),
   order: z.number().int().min(0).optional().default(0),
 });
