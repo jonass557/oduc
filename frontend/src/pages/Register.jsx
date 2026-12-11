@@ -53,7 +53,7 @@ export default function RegisterPage() {
         password: data.password,
       });
       toast.success('Inscription réussie', 'Bienvenue sur Oduc !');
-      navigate('/');
+      navigate('/dashboard');
     } catch (err) {
       toast.error('Inscription impossible', err.message);
     } finally {

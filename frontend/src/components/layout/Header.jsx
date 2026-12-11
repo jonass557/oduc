@@ -100,9 +100,9 @@ export default function Header() {
 
           {user ? (
             <Button asChild variant="ghost" className="hidden sm:inline-flex">
-              <Link to="/mes-commandes">
+              <Link to={user.role === 'admin' ? '/admin' : '/dashboard'}>
                 <User className="mr-2 h-4 w-4" />
-                {user.firstName}
+                {user.role === 'admin' ? 'Admin' : `Mon dashboard (${user.firstName})`}
               </Link>
             </Button>
           ) : (
@@ -154,8 +154,8 @@ export default function Header() {
                 </Link>
               </Button>
               <Button asChild>
-                <Link to={user ? '/mes-commandes' : '/connexion'}>
-                  {user ? user.firstName : 'Se connecter'}
+                <Link to={user ? (user.role === 'admin' ? '/admin' : '/dashboard') : '/connexion'}>
+                  {user ? (user.role === 'admin' ? 'Admin' : 'Dashboard') : 'Se connecter'}
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>

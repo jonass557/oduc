@@ -24,6 +24,7 @@ import CountUp from '@/components/CountUp';
 import SectionHeading from '@/components/SectionHeading';
 import ProductCard from '@/components/ProductCard';
 import ServiceCard from '@/components/ServiceCard';
+import ConcertSection from '@/components/ConcertSection';
 
 const FEATURES = [
   {
@@ -87,6 +88,8 @@ const TESTIMONIALS = [
 export default function HomePage() {
   const [services, setServices] = useState([]);
   const [products, setProducts] = useState([]);
+  const [concertBanners, setConcertBanners] = useState([]);
+  const [concertTickets, setConcertTickets] = useState([]);
   const [counts, setCounts] = useState({ products: 0, services: 0, categories: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -95,10 +98,12 @@ export default function HomePage() {
     setLoading(true);
     setError(null);
     try {
-      const [servicesRes, productsRes, categoriesRes] = await Promise.all([
+      const [servicesRes, productsRes, categoriesRes, bannersRes, ticketsRes] = await Promise.all([
         api.get('/services?active=true'),
         api.get('/products?featured=true'),
         api.get('/categories?active=true'),
+        api.get('/concert-banners').catch(() => ({ data: { data: { banners: [] } } })),
+        api.get('/tickets').catch(() => ({ data: { data: { tickets: [] } } })),
       ]);
 
       const allServices = servicesRes.data.data.services || [];
@@ -107,6 +112,8 @@ export default function HomePage() {
 
       setServices(allServices);
       setProducts(featuredProducts);
+      setConcertBanners(bannersRes.data.data.banners || []);
+      setConcertTickets(ticketsRes.data.data.tickets || []);
       setCounts({
         products: featuredProducts.length,
         services: allServices.length,
@@ -269,6 +276,23 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* ------------------------------------------------------------------ */}
+      {/* Billetterie Concert & Bannières                                     */}
+      {/* ------------------------------------------------------------------ */}
+      <ConcertSection
+        banners={concertBanners}
+        tickets={concertTickets}
+        onTicketPurchased={(ticketId, remainingQuantity) => {
+          setConcertTickets((prev) =>
+            prev.map((t) =>
+              t._id === ticketId && typeof remainingQuantity === 'number'
+                ? { ...t, quantity: remainingQuantity, soldCount: (t.soldCount || 0) + 1 }
+                : t
+            )
+          );
+        }}
+      />
 
       {/* ------------------------------------------------------------------ */}
       {/* Avantages                                                           */}

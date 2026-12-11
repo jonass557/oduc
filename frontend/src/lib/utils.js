@@ -40,3 +40,17 @@ export const PAYMENT_STATUS_META = {
   failed: { label: 'Échoué', variant: 'destructive' },
   refunded: { label: 'Remboursé', variant: 'secondary' },
 };
+
+export const MOBILE_MONEY_OPERATORS = [
+  { id: 'mtn', label: 'MTN MoMo', accent: 'from-amber-400 to-amber-500 text-amber-950' },
+  { id: 'orange', label: 'Orange Money', accent: 'from-orange-500 to-orange-600 text-white' },
+  { id: 'moov', label: 'Moov Money', accent: 'from-sky-500 to-blue-600 text-white' },
+  { id: 'wave', label: 'Wave', accent: 'from-cyan-400 to-sky-500 text-sky-950' },
+];
+
+export const TICKET_PAYMENT_STATUS_META = {
+  paid: { label: 'Payé', variant: 'success' },
+  pending: { label: 'En attente', variant: 'warning' },
+  failed: { label: 'Échoué', variant: 'destructive' },
+  cancelled: { label: 'Annulé', variant: 'secondary' },
+};

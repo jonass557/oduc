@@ -26,10 +26,30 @@ const storage = isCloudinaryConfigured()
       },
     });
 
+const mediaFilter = (_req, file, cb) => {
+  const allowed = [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/gif',
+    'video/mp4',
+    'video/webm',
+    'application/pdf',
+  ];
+  if (allowed.includes(file.mimetype)) cb(null, true);
+  else cb(new Error('Format non autorisé (images, MP4/WebM ou PDF uniquement)'));
+};
+
 export const upload = multer({
   storage,
   fileFilter,
   limits: { fileSize: 5 * 1024 * 1024 },
+});
+
+export const uploadMedia = multer({
+  storage,
+  fileFilter: mediaFilter,
+  limits: { fileSize: 15 * 1024 * 1024 },
 });
 
 export const uploadMultiple = upload.array('images', 10);

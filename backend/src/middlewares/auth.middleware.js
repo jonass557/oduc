@@ -27,6 +27,20 @@ export const auth = async (req, res, next) => {
   }
 };
 
+export const optionalAuth = async (req, _res, next) => {
+  try {
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return next();
+    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'change_me_with_a_long_secret_key_at_least_32_chars');
+    const user = await User.findById(decoded.id);
+    if (user && user.isActive) req.user = user;
+  } catch {
+    // Jeton invalide ou expiré ignoré pour les routes optionnelles
+  }
+  next();
+};
+
 export const admin = (req, res, next) => {
   if (!req.user || req.user.role !== 'admin') {
     return res.status(403).json({ success: false, statusCode: 403, message: 'Accès réservé aux administrateurs' });

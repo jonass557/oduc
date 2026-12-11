@@ -103,4 +103,55 @@ export const contactMessageStatusSchema = z.object({
   status: z.enum(['new', 'read', 'replied', 'archived']),
 });
 
+export const concertBannerSchema = z.object({
+  title: z.string().min(2, 'Le titre doit faire au moins 2 caractères').max(140),
+  subtitle: z.string().max(500).optional().default(''),
+  eventDate: z.string().max(120).optional().default(''),
+  venue: z.string().max(160).optional().default(''),
+  fileUrl: z.string().min(1, 'La bannière ou le fichier publicitaire est requis'),
+  fileType: z.enum(['image', 'video', 'pdf']).optional().default('image'),
+  ctaText: z.string().max(60).optional().default('Acheter un ticket'),
+  isPublished: z.boolean().optional().default(true),
+  order: z.number().int().min(0).optional().default(0),
+});
+
+export const concertBannerUpdateSchema = concertBannerSchema.partial();
+
+export const ticketSchema = z.object({
+  title: z.string().min(2, 'Le nom du ticket doit faire au moins 2 caractères').max(140),
+  slug: slugField,
+  concertTitle: z.string().max(140).optional().default('Concert Oduc Live'),
+  tier: z.string().max(60).optional().default('Standard'),
+  eventDate: z.string().max(120).optional().default(''),
+  venue: z.string().max(160).optional().default(''),
+  price: z.number().min(0, 'Le prix ne peut pas être négatif'),
+  quantity: z.number().int().min(0, 'La quantité ne peut pas être négative').optional().default(100),
+  description: z.string().max(2000).optional().default(''),
+  image: z.string().optional().default(''),
+  isPublished: z.boolean().optional().default(false),
+});
+
+export const ticketUpdateSchema = ticketSchema.partial();
+
+export const publishToggleSchema = z.object({
+  isPublished: z.boolean().optional(),
+});
+
+export const ticketPurchaseSchema = z.object({
+  quantity: z.number().int().min(1, 'Quantité minimale : 1').max(20, 'Maximum 20 tickets par achat'),
+  mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave'], {
+    errorMap: () => ({ message: 'Choisissez un opérateur Mobile Money valide' }),
+  }),
+  mobileMoneyPhone: z.string().min(6, 'Numéro Mobile Money requis').max(30),
+  buyer: z.object({
+    fullName: z.string().min(2, 'Nom complet requis').max(120),
+    email: z.string().email('Email invalide'),
+    phone: z.string().min(6, 'Téléphone requis').max(30),
+  }),
+});
+
+export const ticketOrderStatusSchema = z.object({
+  paymentStatus: z.enum(['pending', 'paid', 'failed', 'cancelled']),
+});
+
 export const paramsSchema = z.object({ id: idField });

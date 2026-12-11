@@ -17,6 +17,7 @@ import FaqPage from '@/pages/Faq';
 import LoginPage from '@/pages/Login';
 import RegisterPage from '@/pages/Register';
 import MyOrdersPage from '@/pages/MyOrders';
+import UserDashboard from '@/pages/UserDashboard';
 import AdminDashboard from '@/pages/admin/Dashboard';
 import AdminServices from '@/pages/admin/Services';
 import AdminServiceForm from '@/pages/admin/ServiceForm';
@@ -25,6 +26,9 @@ import AdminProducts from '@/pages/admin/Products';
 import AdminProductForm from '@/pages/admin/ProductForm';
 import AdminOrders from '@/pages/admin/Orders';
 import AdminUsers from '@/pages/admin/Users';
+import AdminTickets from '@/pages/admin/Tickets';
+import AdminTicketForm from '@/pages/admin/TicketForm';
+import AdminBanners from '@/pages/admin/Banners';
 import AdminRoute from '@/components/AdminRoute';
 import UserRoute from '@/components/UserRoute';
 
@@ -49,6 +53,14 @@ export default function App() {
                 <Route path="/connexion" element={<LoginPage />} />
                 <Route path="/inscription" element={<RegisterPage />} />
                 <Route
+                  path="/dashboard"
+                  element={
+                    <UserRoute>
+                      <UserDashboard />
+                    </UserRoute>
+                  }
+                />
+                <Route
                   path="/mes-commandes"
                   element={
                     <UserRoute>
@@ -67,6 +79,10 @@ export default function App() {
                 }
               >
                 <Route index element={<AdminDashboard />} />
+                <Route path="tickets" element={<AdminTickets />} />
+                <Route path="tickets/new" element={<AdminTicketForm />} />
+                <Route path="tickets/:id/edit" element={<AdminTicketForm />} />
+                <Route path="banners" element={<AdminBanners />} />
                 <Route path="services" element={<AdminServices />} />
                 <Route path="services/new" element={<AdminServiceForm />} />
                 <Route path="services/:id/edit" element={<AdminServiceForm />} />

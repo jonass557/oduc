@@ -1,0 +1,80 @@
+import mongoose from 'mongoose';
+
+const ticketOrderSchema = new mongoose.Schema(
+  {
+    ticketCode: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+    },
+    ticket: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Ticket',
+      required: true,
+    },
+    ticketSnapshot: {
+      title: { type: String, required: true },
+      tier: { type: String, default: 'Standard' },
+      concertTitle: { type: String, default: '' },
+      eventDate: { type: String, default: '' },
+      venue: { type: String, default: '' },
+      price: { type: Number, required: true, min: 0 },
+      image: { type: String, default: '' },
+    },
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    buyer: {
+      fullName: { type: String, required: true, trim: true },
+      email: { type: String, required: true, trim: true, lowercase: true },
+      phone: { type: String, required: true, trim: true },
+    },
+    quantity: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+    unitPrice: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    total: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    paymentMethod: {
+      type: String,
+      enum: ['mobile_money'],
+      default: 'mobile_money',
+    },
+    mobileMoneyOperator: {
+      type: String,
+      enum: ['mtn', 'orange', 'moov', 'wave'],
+      required: true,
+    },
+    mobileMoneyPhone: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    paymentReference: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid', 'failed', 'cancelled'],
+      default: 'paid',
+    },
+  },
+  { timestamps: true }
+);
+
+const TicketOrder = mongoose.model('TicketOrder', ticketOrderSchema);
+export default TicketOrder;

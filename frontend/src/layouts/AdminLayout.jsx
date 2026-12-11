@@ -13,12 +13,16 @@ import {
   X,
   Store,
   ExternalLink,
+  Ticket,
+  Megaphone,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 const NAV = [
   { to: '/admin', label: 'Tableau de bord', icon: LayoutDashboard, end: true },
+  { to: '/admin/tickets', label: 'Tickets Concert', icon: Ticket },
+  { to: '/admin/banners', label: 'Bannières Concert', icon: Megaphone },
   { to: '/admin/services', label: 'Services', icon: Briefcase },
   { to: '/admin/categories', label: 'Catégories', icon: FolderTree },
   { to: '/admin/products', label: 'Produits', icon: Package },

@@ -40,7 +40,11 @@ export default function LoginPage() {
       const user = await login(data.email, data.password);
       toast.success('Connexion réussie', `Bienvenue ${user.firstName}`);
       const from = location.state?.from?.pathname;
-      navigate(user.role === 'admin' || (from && from.startsWith('/admin')) ? '/admin' : from || '/');
+      navigate(
+        user.role === 'admin' || (from && from.startsWith('/admin'))
+          ? '/admin'
+          : from || '/dashboard'
+      );
     } catch (err) {
       toast.error('Connexion impossible', err.message);
     } finally {

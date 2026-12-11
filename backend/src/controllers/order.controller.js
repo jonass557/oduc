@@ -1,6 +1,9 @@
 import Order from '../models/Order.model.js';
 import Product from '../models/Product.model.js';
 import Service from '../models/Service.model.js';
+import Ticket from '../models/Ticket.model.js';
+import TicketOrder from '../models/TicketOrder.model.js';
+import ConcertBanner from '../models/ConcertBanner.model.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok, created } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -125,15 +128,32 @@ export const deleteOrder = asyncHandler(async (req, res) => {
 });
 
 export const getStats = asyncHandler(async (req, res) => {
-  const [totalOrders, totalProducts, totalServices, totalRevenue, recentOrders, statusCounts] =
-    await Promise.all([
-      Order.countDocuments(),
-      Product.countDocuments(),
-      Service.countDocuments(),
-      Order.aggregate([{ $match: { status: { $ne: 'cancelled' } } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
-      Order.find().sort({ createdAt: -1 }).limit(5).select('orderNumber customer.total total status createdAt'),
-      Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
-    ]);
+  const [
+    totalOrders,
+    totalProducts,
+    totalServices,
+    totalRevenue,
+    recentOrders,
+    statusCounts,
+    totalTickets,
+    publishedTickets,
+    publishedBanners,
+    ticketAgg,
+  ] = await Promise.all([
+    Order.countDocuments(),
+    Product.countDocuments(),
+    Service.countDocuments(),
+    Order.aggregate([{ $match: { status: { $ne: 'cancelled' } } }, { $group: { _id: null, total: { $sum: '$total' } } }]),
+    Order.find().sort({ createdAt: -1 }).limit(5).select('orderNumber customer.total total status createdAt'),
+    Order.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Ticket.countDocuments(),
+    Ticket.countDocuments({ isPublished: true }),
+    ConcertBanner.countDocuments({ isPublished: true }),
+    TicketOrder.aggregate([
+      { $match: { paymentStatus: 'paid' } },
+      { $group: { _id: null, sold: { $sum: '$quantity' }, revenue: { $sum: '$total' } } },
+    ]),
+  ]);
 
   ok(res, {
     stats: {
@@ -143,6 +163,11 @@ export const getStats = asyncHandler(async (req, res) => {
       totalRevenue: totalRevenue[0]?.total || 0,
       recentOrders,
       statusCounts: Object.fromEntries(statusCounts.map((s) => [s._id, s.count])),
+      totalTickets,
+      publishedTickets,
+      publishedBanners,
+      ticketsSold: ticketAgg[0]?.sold || 0,
+      ticketRevenue: ticketAgg[0]?.revenue || 0,
     },
   });
 });

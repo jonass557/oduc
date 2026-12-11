@@ -8,6 +8,8 @@ import {
   Loader2,
   RefreshCw,
   ArrowRight,
+  Ticket,
+  Megaphone,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
@@ -208,6 +210,54 @@ export default function AdminDashboard() {
           )}
         </Reveal>
       </div>
+
+      <Reveal delay={140} className="rounded-2xl border border-primary/20 bg-gradient-to-r from-brand-50/70 via-card to-accent/15 p-6 shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <Ticket className="h-5 w-5 text-primary" />
+              Billetterie Concert &amp; Bannières
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Publiez vos tickets et affiches publicitaires sur la page d’accueil.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to="/admin/banners">
+                <Megaphone className="h-4 w-4" /> Gérer les bannières ({stats.publishedBanners ?? 0} actives)
+              </Link>
+            </Button>
+            <Button asChild size="sm">
+              <Link to="/admin/tickets">
+                <Ticket className="h-4 w-4" /> Gérer les tickets
+              </Link>
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-border/70 bg-background/80 p-4">
+            <p className="text-xs text-muted-foreground">Tickets publiés / total</p>
+            <p className="mt-1 text-2xl font-black">
+              {stats.publishedTickets ?? 0}{' '}
+              <span className="text-sm font-medium text-muted-foreground">
+                / {stats.totalTickets ?? 0}
+              </span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-border/70 bg-background/80 p-4">
+            <p className="text-xs text-muted-foreground">Places vendues (Mobile Money)</p>
+            <p className="mt-1 text-2xl font-black text-primary">{stats.ticketsSold ?? 0}</p>
+          </div>
+          <div className="rounded-xl border border-border/70 bg-background/80 p-4">
+            <p className="text-xs text-muted-foreground">Recettes billetterie</p>
+            <p className="mt-1 text-2xl font-black text-primary">
+              {formatPrice(stats.ticketRevenue ?? 0)}
+            </p>
+          </div>
+        </div>
+      </Reveal>
     </div>
   );
 }

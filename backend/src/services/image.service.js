@@ -40,10 +40,19 @@ export const toUploadsUrl = (filename) => {
 
 export const uploadsDir = () => path.join(__dirname, '../../uploads');
 
-export const uploadBufferToCloudinary = (buffer, folder = getCloudinaryFolder(), mimetype = 'image') =>
+export const uploadBufferToCloudinary = (
+  buffer,
+  folder = getCloudinaryFolder(),
+  _mimetype = 'image',
+  allowedFormats = ['jpg', 'png', 'webp', 'gif']
+) =>
   new Promise((resolve, reject) => {
+    const options = { folder, resource_type: 'auto' };
+    if (Array.isArray(allowedFormats) && allowedFormats.length > 0) {
+      options.allowed_formats = allowedFormats;
+    }
     const stream = cloudinary.uploader.upload_stream(
-      { folder, resource_type: 'auto', allowed_formats: ['jpg', 'png', 'webp', 'gif'] },
+      options,
       (error, result) => (error ? reject(error) : resolve(result))
     );
     stream.end(buffer);
