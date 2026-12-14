@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -34,6 +34,7 @@ export default function RegisterPage() {
   const { register: registerUser } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [submitting, setSubmitting] = useState(false);
 
   const {
@@ -53,7 +54,8 @@ export default function RegisterPage() {
         password: data.password,
       });
       toast.success('Inscription réussie', 'Bienvenue sur Oduc !');
-      navigate('/dashboard');
+      const from = location.state?.from?.pathname;
+      navigate(from || '/dashboard');
     } catch (err) {
       toast.error('Inscription impossible', err.message);
     } finally {

@@ -23,13 +23,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
+import AuthRequiredModal from '@/components/AuthRequiredModal';
 import { assetUrl } from '@/lib/assetUrl';
 import { cn, formatPrice, MOBILE_MONEY_OPERATORS } from '@/lib/utils';
 
 const DIRECT_OPERATORS = MOBILE_MONEY_OPERATORS.filter((op) => op.id !== 'ikeepay');
 
 export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const toast = useToast();
 
   const [quantity, setQuantity] = useState(1);
@@ -47,6 +48,7 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
   const [pendingTicketOrder, setPendingTicketOrder] = useState(null);
   const [ikeepayOpen, setIkeepayOpen] = useState(false);
   const [ikeepayLoading, setIkeepayLoading] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
     api
@@ -84,34 +86,25 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
   const maxQty = Math.max(1, Math.min(20, ticket.quantity || 1));
   const total = (ticket.price || 0) * quantity;
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-
-    if (fullName.trim().length < 2) {
-      setError('Veuillez saisir votre nom complet.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Veuillez saisir une adresse email valide.');
-      return;
-    }
-    if (mobileMoneyPhone.trim().length < 6) {
-      setError('Veuillez saisir votre numéro de téléphone.');
-      return;
-    }
+  const executePurchase = async (authUser = null) => {
+    const buyerName =
+      fullName.trim() ||
+      (authUser ? `${authUser.firstName || ''} ${authUser.lastName || ''}`.trim() : '');
+    const buyerEmail = email.trim() || authUser?.email || '';
+    const buyerPhone = mobileMoneyPhone.trim() || authUser?.phone || '';
 
     setSubmitting(true);
+    setError('');
     try {
       const res = await api.post(`/tickets/${ticket._id}/purchase`, {
         quantity,
         paymentMethod: useIkeepay ? 'ikeepay' : 'mobile_money',
         mobileMoneyOperator: useIkeepay ? 'ikeepay' : operator,
-        mobileMoneyPhone: mobileMoneyPhone.trim(),
+        mobileMoneyPhone: buyerPhone,
         buyer: {
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phone: mobileMoneyPhone.trim(),
+          fullName: buyerName,
+          email: buyerEmail,
+          phone: buyerPhone,
         },
       });
       const { ticketOrder, remainingQuantity } = res.data.data;
@@ -132,6 +125,31 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (fullName.trim().length < 2) {
+      setError('Veuillez saisir votre nom complet.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Veuillez saisir une adresse email valide.');
+      return;
+    }
+    if (mobileMoneyPhone.trim().length < 6) {
+      setError('Veuillez saisir votre numéro de téléphone.');
+      return;
+    }
+
+    if (!isAuthenticated) {
+      setAuthModalOpen(true);
+      return;
+    }
+
+    await executePurchase();
   };
 
   return (
@@ -440,20 +458,36 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                   <>
                     <Sparkles className="h-4 w-4" />
                     {useIkeepay
-                      ? `Payer ${formatPrice(total)} avec Ikeepay`
-                      : `Payer ${formatPrice(total)} par Mobile Money`}
+                      ? `Confirmer et payer ${formatPrice(total)} avec Ikeepay`
+                      : `Confirmer et payer ${formatPrice(total)} par Mobile Money`}
                   </>
                 )}
               </Button>
 
+              {!isAuthenticated ? (
+                <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-center text-xs text-primary">
+                  Connexion ou création de compte requise pour confirmer et payer votre billet.
+                </p>
+              ) : null}
+
               <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Paiement instantané par Mobile Money · Code ticket généré immédiatement
+                Paiement instantané · Code ticket généré immédiatement
               </p>
             </div>
           </form>
         )}
       </div>
+
+      <AuthRequiredModal
+        open={authModalOpen}
+        initialValues={{ fullName, email, phone: mobileMoneyPhone }}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={async (authUser) => {
+          setAuthModalOpen(false);
+          await executePurchase(authUser);
+        }}
+      />
 
       {pendingTicketOrder ? (
         <IkeepayCheckoutOverlay

@@ -59,7 +59,7 @@ router.patch(
 router.delete('/:id', auth, admin, validateParams(paramsSchema), deleteTicket);
 router.post(
   '/:id/purchase',
-  optionalAuth,
+  auth,
   validateParams(paramsSchema),
   validate(ticketPurchaseSchema),
   purchaseTicket

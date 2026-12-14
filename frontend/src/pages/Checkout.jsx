@@ -28,6 +28,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import Reveal from '@/components/Reveal';
 import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
+import AuthRequiredModal from '@/components/AuthRequiredModal';
 import { cn, formatPrice } from '@/lib/utils';
 
 const checkoutSchema = z.object({
@@ -51,7 +52,7 @@ const STEPS = [
 
 export default function CheckoutPage() {
   const { items, subtotal, clearCart } = useCart();
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +61,8 @@ export default function CheckoutPage() {
   const [pendingIkeepayOrder, setPendingIkeepayOrder] = useState(null);
   const [ikeepayOpen, setIkeepayOpen] = useState(false);
   const [ikeepayLoading, setIkeepayLoading] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [pendingCheckoutData, setPendingCheckoutData] = useState(null);
 
   const {
     register,
@@ -200,7 +203,7 @@ export default function CheckoutPage() {
 
   const total = subtotal + SHIPPING_FEE;
 
-  const onSubmit = async (data) => {
+  const submitOrder = async (data) => {
     setSubmitting(true);
     try {
       const payload = {
@@ -241,6 +244,15 @@ export default function CheckoutPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const onSubmit = async (data) => {
+    if (!isAuthenticated) {
+      setPendingCheckoutData(data);
+      setAuthModalOpen(true);
+      return;
+    }
+    await submitOrder(data);
   };
 
   const paymentOptions = [
@@ -487,12 +499,34 @@ export default function CheckoutPage() {
               )}
             </Button>
 
+            {!isAuthenticated ? (
+              <p className="mt-3 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-center text-xs text-primary">
+                Un compte client est requis avant le paiement : création/connexion rapide au clic.
+              </p>
+            ) : null}
+
             <p className="mt-4 text-center text-xs text-muted-foreground">
               En confirmant, vous acceptez nos conditions de vente.
             </p>
           </Reveal>
         </div>
       </form>
+
+      <AuthRequiredModal
+        open={authModalOpen}
+        initialValues={{
+          fullName: pendingCheckoutData?.fullName || watch('fullName'),
+          email: pendingCheckoutData?.email || watch('email'),
+          phone: pendingCheckoutData?.phone || watch('phone'),
+        }}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={async () => {
+          setAuthModalOpen(false);
+          if (pendingCheckoutData) {
+            await submitOrder(pendingCheckoutData);
+          }
+        }}
+      />
     </div>
   );
 }

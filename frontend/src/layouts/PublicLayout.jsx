@@ -2,6 +2,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Header from '@/components/layout/Header';
 import Footer from '@/components/layout/Footer';
 import ScrollToTop from '@/components/ScrollToTop';
+import FloatingWhatsAppButton from '@/components/FloatingWhatsAppButton';
 
 export default function PublicLayout() {
   const { pathname } = useLocation();
@@ -15,6 +16,7 @@ export default function PublicLayout() {
         <Outlet />
       </main>
       <Footer />
+      <FloatingWhatsAppButton />
     </div>
   );
 }

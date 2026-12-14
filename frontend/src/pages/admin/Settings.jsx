@@ -316,8 +316,8 @@ export default function AdminSettings() {
 
           <FormSection
             icon={MessageCircle}
-            title="Coordonnées de la page Contact"
-            description="Ces informations s'affichent sur la page Contact, le pied de page et les boutons WhatsApp."
+            title="Coordonnées de la page Contact & Bouton WhatsApp flottant"
+            description="Ces informations s'affichent sur la page Contact, le pied de page et le bouton WhatsApp flottant."
           >
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
