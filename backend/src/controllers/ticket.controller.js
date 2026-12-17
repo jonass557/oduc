@@ -1,6 +1,7 @@
 import Ticket from '../models/Ticket.model.js';
 import TicketOrder from '../models/TicketOrder.model.js';
 import { getIkeepayConfig } from '../services/ikeepay.service.js';
+import { getSebpayConfig } from '../services/sebpay.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok, created } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -97,6 +98,13 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
     }
   }
 
+  if (paymentMethod === 'sebpay') {
+    const cfg = await getSebpayConfig();
+    if (!cfg.enabled || !cfg.configured) {
+      throw new ApiError(400, 'Le paiement SEBPAY n’est pas encore configuré ou activé par l’administrateur');
+    }
+  }
+
   const ticket = await Ticket.findOneAndUpdate(
     {
       _id: req.params.id,
@@ -123,8 +131,8 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
   const ticketCode = await generateTicketCode();
   const unitPrice = ticket.price;
   const total = unitPrice * quantity;
-  const isIkeepay = paymentMethod === 'ikeepay';
-  const paymentReference = isIkeepay
+  const isGateway = paymentMethod === 'ikeepay' || paymentMethod === 'sebpay';
+  const paymentReference = isGateway
     ? ''
     : `MM-${mobileMoneyOperator.toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
 
@@ -146,18 +154,20 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
     unitPrice,
     total,
     paymentMethod,
-    mobileMoneyOperator: isIkeepay ? 'ikeepay' : mobileMoneyOperator,
-    mobileMoneyPhone: isIkeepay ? buyer.phone : mobileMoneyPhone,
+    mobileMoneyOperator: isGateway ? paymentMethod : mobileMoneyOperator,
+    mobileMoneyPhone: isGateway ? buyer.phone : mobileMoneyPhone,
     paymentReference,
-    paymentStatus: isIkeepay ? 'pending' : 'paid',
+    paymentStatus: isGateway ? 'pending' : 'paid',
   });
 
   created(
     res,
     { ticketOrder, remainingQuantity: ticket.quantity },
-    isIkeepay
-      ? 'Réservation créée — finalisez le paiement Ikeepay'
-      : 'Achat effectué par Mobile Money avec succès'
+    paymentMethod === 'sebpay'
+      ? 'Réservation créée — redirection vers SEBPAY'
+      : paymentMethod === 'ikeepay'
+        ? 'Réservation créée — finalisez le paiement Ikeepay'
+        : 'Achat effectué par Mobile Money avec succès'
   );
 });
 

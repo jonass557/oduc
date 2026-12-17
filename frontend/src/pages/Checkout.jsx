@@ -38,7 +38,7 @@ const checkoutSchema = z.object({
   address: z.string().min(5, 'Adresse requise'),
   city: z.string().optional(),
   notes: z.string().max(1000).optional(),
-  paymentMethod: z.enum(['ikeepay', 'mobile_money', 'cash_on_delivery']),
+  paymentMethod: z.enum(['sebpay', 'ikeepay', 'mobile_money', 'cash_on_delivery']),
   mtnPhone: z.string().optional(),
 });
 
@@ -58,6 +58,7 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(null);
   const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
   const [pendingIkeepayOrder, setPendingIkeepayOrder] = useState(null);
   const [ikeepayOpen, setIkeepayOpen] = useState(false);
   const [ikeepayLoading, setIkeepayLoading] = useState(false);
@@ -82,11 +83,15 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     api
-      .get('/payments/ikeepay/config')
+      .get('/payments/config')
       .then((res) => {
-        const cfg = res.data.data.ikeepay || {};
-        setIkeepayConfig(cfg);
-        if (cfg.enabled && cfg.publicKey) {
+        const ikp = res.data.data?.ikeepay || {};
+        const seb = res.data.data?.sebpay || {};
+        setIkeepayConfig(ikp);
+        setSebpayConfig(seb);
+        if (seb.enabled && seb.configured) {
+          setValue('paymentMethod', 'sebpay');
+        } else if (ikp.enabled && ikp.publicKey) {
           setValue('paymentMethod', 'ikeepay');
         }
       })
@@ -229,6 +234,19 @@ export default function CheckoutPage() {
       const res = await api.post('/orders', payload);
       const createdOrder = res.data.data.order;
 
+      if (data.paymentMethod === 'sebpay') {
+        const sessRes = await api.post('/payments/sebpay/session', {
+          orderId: createdOrder.orderNumber,
+          origin: window.location.origin,
+        });
+        const checkoutUrl = sessRes.data.data?.checkoutUrl;
+        if (!checkoutUrl) {
+          throw new Error('URL de paiement SEBPAY introuvable.');
+        }
+        window.location.href = checkoutUrl;
+        return;
+      }
+
       if (data.paymentMethod === 'ikeepay') {
         setPendingIkeepayOrder(createdOrder);
         setIkeepayLoading(true);
@@ -255,7 +273,21 @@ export default function CheckoutPage() {
     await submitOrder(data);
   };
 
+  const hasOnlineGateway =
+    (sebpayConfig.enabled && sebpayConfig.configured) ||
+    (ikeepayConfig.enabled && ikeepayConfig.publicKey);
+
   const paymentOptions = [
+    ...(sebpayConfig.enabled && sebpayConfig.configured
+      ? [
+          {
+            value: 'sebpay',
+            icon: Smartphone,
+            title: 'SEBPAY (Mobile Money & Paiement en ligne)',
+            text: 'MTN, Moov, Orange, Wave… redirection sécurisée SEBPAY',
+          },
+        ]
+      : []),
     ...(ikeepayConfig.enabled && ikeepayConfig.publicKey
       ? [
           {
@@ -265,14 +297,17 @@ export default function CheckoutPage() {
             text: 'MTN, Orange Money, Moov, Wave… paiement sécurisé instantané',
           },
         ]
-      : [
+      : []),
+    ...(!hasOnlineGateway
+      ? [
           {
             value: 'mobile_money',
             icon: Smartphone,
             title: 'Mobile Money',
             text: 'Orange Money, MTN, Moov…',
           },
-        ]),
+        ]
+      : []),
     {
       value: 'cash_on_delivery',
       icon: Banknote,

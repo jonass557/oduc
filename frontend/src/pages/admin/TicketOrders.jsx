@@ -319,7 +319,9 @@ export default function AdminTicketOrders() {
                       <Smartphone className="h-3.5 w-3.5 shrink-0 text-primary" />
                       Paiement :{' '}
                       <strong>
-                        {order.paymentMethod === 'ikeepay'
+                        {order.paymentMethod === 'sebpay'
+                          ? 'SEBPAY'
+                          : order.paymentMethod === 'ikeepay'
                           ? 'Ikeepay'
                           : OPERATOR_LABELS[order.mobileMoneyOperator] || order.mobileMoneyOperator}
                       </strong>
@@ -341,7 +343,12 @@ export default function AdminTicketOrders() {
                         {order.quantity} × {formatPrice(order.unitPrice)}
                       </p>
                       <p className="mt-1 font-mono text-[11px] text-muted-foreground">
-                        Réf : {order.ikeepayRef || order.paymentReference || 'En attente'}
+                        Réf :{' '}
+                        {order.sebpayTransactionId ||
+                          order.sebpaySessionId ||
+                          order.ikeepayRef ||
+                          order.paymentReference ||
+                          'En attente'}
                       </p>
                     </div>
 
@@ -466,7 +473,11 @@ export default function AdminTicketOrders() {
                 <div className="mt-2 grid grid-cols-2 gap-2 text-xs sm:text-sm">
                   <p>
                     <strong>Méthode :</strong>{' '}
-                    {selectedOrder.paymentMethod === 'ikeepay' ? 'Ikeepay' : 'Mobile Money'}
+                    {selectedOrder.paymentMethod === 'sebpay'
+                      ? 'SEBPAY'
+                      : selectedOrder.paymentMethod === 'ikeepay'
+                      ? 'Ikeepay'
+                      : 'Mobile Money'}
                   </p>
                   <p>
                     <strong>Opérateur :</strong>{' '}
@@ -478,9 +489,13 @@ export default function AdminTicketOrders() {
                     <strong>N° paiement :</strong> {selectedOrder.mobileMoneyPhone || '—'}
                   </p>
                   <p>
-                    <strong>Réf Ikeepay / MM :</strong>{' '}
+                    <strong>Réf paiement :</strong>{' '}
                     <span className="font-mono">
-                      {selectedOrder.ikeepayRef || selectedOrder.paymentReference || '—'}
+                      {selectedOrder.sebpayTransactionId ||
+                        selectedOrder.sebpaySessionId ||
+                        selectedOrder.ikeepayRef ||
+                        selectedOrder.paymentReference ||
+                        '—'}
                     </span>
                   </p>
                   <p>

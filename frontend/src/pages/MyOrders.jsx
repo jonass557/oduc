@@ -20,25 +20,46 @@ export default function MyOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
   const [payingOrder, setPayingOrder] = useState(null);
+  const [payingSebpayId, setPayingSebpayId] = useState(null);
   const [ikeepayOpen, setIkeepayOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [res, ikpRes] = await Promise.all([
+      const [res, payRes] = await Promise.all([
         api.get('/orders/mine'),
-        api.get('/payments/ikeepay/config').catch(() => ({ data: { data: { ikeepay: {} } } })),
+        api.get('/payments/config').catch(() => ({ data: { data: { ikeepay: {}, sebpay: {} } } })),
       ]);
       setOrders(res.data.data.orders);
-      setIkeepayConfig(ikpRes.data.data.ikeepay || {});
+      setIkeepayConfig(payRes.data.data?.ikeepay || {});
+      setSebpayConfig(payRes.data.data?.sebpay || {});
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const handlePaySebpay = async (orderNumber) => {
+    setPayingSebpayId(orderNumber);
+    try {
+      const res = await api.post('/payments/sebpay/session', {
+        orderId: orderNumber,
+        origin: window.location.origin,
+      });
+      const checkoutUrl = res.data.data?.checkoutUrl;
+      if (!checkoutUrl) {
+        throw new Error('URL de paiement SEBPAY introuvable.');
+      }
+      window.location.href = checkoutUrl;
+    } catch (err) {
+      toast.error('Erreur SEBPAY', err.message);
+      setPayingSebpayId(null);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -191,20 +212,40 @@ export default function MyOrdersPage() {
                       )}
                     </div>
 
-                    {order.paymentMethod === 'ikeepay' &&
-                    order.paymentStatus === 'pending' &&
-                    ikeepayConfig.enabled &&
-                    ikeepayConfig.publicKey ? (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setPayingOrder(order);
-                          setIkeepayOpen(true);
-                        }}
-                      >
-                        <Smartphone className="h-3.5 w-3.5" /> Payer via Ikeepay
-                      </Button>
-                    ) : null}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {order.paymentMethod === 'sebpay' &&
+                      order.paymentStatus === 'pending' &&
+                      sebpayConfig.enabled &&
+                      sebpayConfig.configured ? (
+                        <Button
+                          size="sm"
+                          disabled={payingSebpayId === order.orderNumber}
+                          onClick={() => handlePaySebpay(order.orderNumber)}
+                        >
+                          {payingSebpayId === order.orderNumber ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Smartphone className="h-3.5 w-3.5" />
+                          )}
+                          Payer via SEBPAY
+                        </Button>
+                      ) : null}
+
+                      {order.paymentMethod === 'ikeepay' &&
+                      order.paymentStatus === 'pending' &&
+                      ikeepayConfig.enabled &&
+                      ikeepayConfig.publicKey ? (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setPayingOrder(order);
+                            setIkeepayOpen(true);
+                          }}
+                        >
+                          <Smartphone className="h-3.5 w-3.5" /> Payer via Ikeepay
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               </Reveal>

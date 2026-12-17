@@ -49,12 +49,12 @@ const ticketOrderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['mobile_money', 'ikeepay'],
+      enum: ['mobile_money', 'ikeepay', 'sebpay'],
       default: 'mobile_money',
     },
     mobileMoneyOperator: {
       type: String,
-      enum: ['mtn', 'orange', 'moov', 'wave', 'ikeepay', ''],
+      enum: ['mtn', 'orange', 'moov', 'wave', 'ikeepay', 'sebpay', ''],
       default: '',
     },
     mobileMoneyPhone: {
@@ -68,6 +68,21 @@ const ticketOrderSchema = new mongoose.Schema(
       default: '',
     },
     ikeepayRef: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    sebpaySessionId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    sebpayTransactionId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    sebpayEventId: {
       type: String,
       trim: true,
       default: '',

@@ -5,6 +5,7 @@ import Ticket from '../models/Ticket.model.js';
 import TicketOrder from '../models/TicketOrder.model.js';
 import ConcertBanner from '../models/ConcertBanner.model.js';
 import { getIkeepayConfig } from '../services/ikeepay.service.js';
+import { getSebpayConfig } from '../services/sebpay.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok, created } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -35,6 +36,13 @@ export const createOrder = asyncHandler(async (req, res) => {
     const cfg = await getIkeepayConfig();
     if (!cfg.enabled || !cfg.publicKey) {
       throw new ApiError(400, 'Le paiement Ikeepay n’est pas encore configuré par l’administrateur');
+    }
+  }
+
+  if (paymentMethod === 'sebpay') {
+    const cfg = await getSebpayConfig();
+    if (!cfg.enabled || !cfg.configured) {
+      throw new ApiError(400, 'Le paiement SEBPAY n’est pas encore configuré ou activé par l’administrateur');
     }
   }
 

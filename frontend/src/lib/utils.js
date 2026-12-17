@@ -30,6 +30,7 @@ export const ORDER_STATUS_META = {
 };
 
 export const PAYMENT_METHOD_LABELS = {
+  sebpay: 'SEBPAY (Mobile Money)',
   ikeepay: 'Ikeepay (Mobile Money)',
   mobile_money: 'Mobile Money',
   cash_on_delivery: 'Paiement à la livraison',
@@ -48,6 +49,7 @@ export const MOBILE_MONEY_OPERATORS = [
   { id: 'moov', label: 'Moov Money', accent: 'from-sky-500 to-blue-600 text-white' },
   { id: 'wave', label: 'Wave', accent: 'from-cyan-400 to-sky-500 text-sky-950' },
   { id: 'ikeepay', label: 'Ikeepay', accent: 'from-brand-500 to-brand-700 text-white' },
+  { id: 'sebpay', label: 'SEBPAY', accent: 'from-orange-500 to-amber-500 text-white' },
 ];
 
 export const TICKET_PAYMENT_STATUS_META = {

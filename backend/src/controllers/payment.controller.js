@@ -6,9 +6,35 @@ import {
   maskSecret,
   verifyIkeepayTransaction,
 } from '../services/ikeepay.service.js';
+import {
+  applySebpaySessionResult,
+  createSebpayCheckoutSession,
+  findSaleBySebpayRef,
+  getSebpayConfig,
+  retrieveSebpaySession,
+  verifySebpayWebhookSignature,
+} from '../services/sebpay.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
+
+export const getPublicPaymentsConfig = asyncHandler(async (_req, res) => {
+  const [ikp, seb] = await Promise.all([getIkeepayConfig(), getSebpayConfig()]);
+  ok(res, {
+    ikeepay: {
+      enabled: Boolean(ikp.enabled && ikp.publicKey),
+      configured: ikp.configured,
+      publicKey: ikp.enabled && ikp.publicKey ? ikp.publicKey : '',
+      currency: ikp.currency || 'XOF',
+    },
+    sebpay: {
+      enabled: Boolean(seb.enabled && seb.configured),
+      configured: seb.configured,
+      environment: seb.environment,
+      currency: seb.currency || 'XOF',
+    },
+  });
+});
 
 export const getPublicIkeepayConfig = asyncHandler(async (_req, res) => {
   const cfg = await getIkeepayConfig();
@@ -134,4 +160,157 @@ export const handleIkeepayWebhook = asyncHandler(async (req, res) => {
   });
 
   ok(res, { received: true, ...result }, 'Webhook Ikeepay traité');
+});
+
+/* -------------------------------------------------------------------------- *
+ *  SEBPAY : Paramètres admin, sessions Checkout hébergé, vérification & webhook
+ * -------------------------------------------------------------------------- */
+
+const formatAdminSebpay = (cfg) => ({
+  enabled: cfg.enabled,
+  publicKey: cfg.publicKey,
+  hasSecretKey: Boolean(cfg.secretKey),
+  secretKeyMasked: maskSecret(cfg.secretKey),
+  hasWebhookSecret: Boolean(cfg.webhookSecret),
+  webhookSecretMasked: maskSecret(cfg.webhookSecret),
+  currency: cfg.currency || 'XOF',
+  configured: cfg.configured,
+  environment: cfg.environment,
+});
+
+export const getAdminSebpaySettings = asyncHandler(async (_req, res) => {
+  const cfg = await getSebpayConfig();
+  ok(res, { sebpay: formatAdminSebpay(cfg) });
+});
+
+export const updateAdminSebpaySettings = asyncHandler(async (req, res) => {
+  const { enabled, disableIkeepay, publicKey, secretKey, webhookSecret, currency } = req.body;
+
+  let doc = await Setting.findOne({ key: 'global' });
+  if (!doc) {
+    doc = new Setting({ key: 'global', ikeepay: {}, sebpay: {} });
+  }
+  if (!doc.sebpay) doc.sebpay = {};
+
+  if (typeof enabled === 'boolean') doc.sebpay.enabled = enabled;
+  if (typeof publicKey === 'string') doc.sebpay.publicKey = publicKey.trim();
+  if (typeof secretKey === 'string' && secretKey.trim()) {
+    doc.sebpay.secretKey = secretKey.trim();
+  }
+  if (typeof webhookSecret === 'string' && webhookSecret.trim()) {
+    doc.sebpay.webhookSecret = webhookSecret.trim();
+  }
+  if (typeof currency === 'string' && currency.trim()) {
+    doc.sebpay.currency = currency.trim().toUpperCase();
+  }
+
+  if (disableIkeepay && doc.ikeepay) {
+    doc.ikeepay.enabled = false;
+  }
+
+  await doc.save();
+
+  const cfg = await getSebpayConfig();
+  ok(res, { sebpay: formatAdminSebpay(cfg) }, 'Paramètres SEBPAY enregistrés');
+});
+
+export const createSebpaySession = asyncHandler(async (req, res) => {
+  const { orderId, origin } = req.body;
+  const session = await createSebpayCheckoutSession({ orderId, origin });
+  ok(res, session, 'Session SEBPAY créée');
+});
+
+export const verifySebpayPayment = asyncHandler(async (req, res) => {
+  const { checkoutSessionId, orderId } = req.body;
+  if (!checkoutSessionId && !orderId) {
+    throw new ApiError(400, 'checkoutSessionId ou orderId requis');
+  }
+
+  const sale = await findSaleBySebpayRef({ orderId, checkoutSessionId });
+  if (!sale) throw new ApiError(404, 'Commande introuvable');
+
+  if (sale.record.paymentStatus === 'paid') {
+    return ok(
+      res,
+      {
+        paid: true,
+        status: 'approved',
+        type: sale.type,
+        orderId: sale.type === 'ticket' ? sale.record.ticketCode : sale.record.orderNumber,
+        sessionId: sale.record.sebpaySessionId,
+        transactionId: sale.record.sebpayTransactionId,
+        record: sale.record,
+      },
+      'Paiement SEBPAY déjà confirmé'
+    );
+  }
+
+  const lookupId = checkoutSessionId || sale.record.sebpaySessionId || orderId;
+  const session = await retrieveSebpaySession(lookupId);
+  const result = await applySebpaySessionResult({ sale, session });
+
+  ok(res, result, result.paid ? 'Paiement SEBPAY confirmé' : 'Paiement non encore approuvé');
+});
+
+export const handleSebpayWebhook = asyncHandler(async (req, res) => {
+  const cfg = await getSebpayConfig();
+  const signatureHeader = req.headers['x-sebpay-webhook-signature'];
+  let signatureVerified = false;
+
+  if (cfg.webhookSecret) {
+    const valid = verifySebpayWebhookSignature(
+      req.rawBody || JSON.stringify(req.body || {}),
+      signatureHeader,
+      cfg.webhookSecret
+    );
+    if (!valid) {
+      throw new ApiError(401, 'Signature webhook SEBPAY invalide');
+    }
+    signatureVerified = true;
+  }
+
+  const {
+    event_id: eventId,
+    event,
+    transaction_id: transactionId,
+    external_reference: externalReference,
+    checkout_session_id: checkoutSessionId,
+    status,
+  } = req.body || {};
+
+  if (!externalReference && !checkoutSessionId) {
+    throw new ApiError(400, 'Payload webhook SEBPAY invalide');
+  }
+
+  const sale = await findSaleBySebpayRef({
+    orderId: externalReference,
+    checkoutSessionId,
+  });
+  if (!sale) {
+    throw new ApiError(404, `Commande introuvable (${externalReference || checkoutSessionId})`);
+  }
+
+  if (sale.record.paymentStatus === 'paid') {
+    return ok(res, { received: true, alreadyPaid: true }, 'Webhook SEBPAY déjà traité');
+  }
+
+  // Confirmation directe auprès de l'API SEBPAY conformément à la documentation officielle
+  const lookupId = checkoutSessionId || sale.record.sebpaySessionId || externalReference;
+  let session = null;
+  try {
+    session = await retrieveSebpaySession(lookupId);
+  } catch (err) {
+    if (!signatureVerified) {
+      throw err;
+    }
+    session = {
+      id: checkoutSessionId || '',
+      transaction_id: transactionId || '',
+      transaction_status: status === 'approved' || String(event || '').endsWith('.approved') ? 'approved' : status,
+      status: status === 'approved' ? 'completed' : status,
+    };
+  }
+
+  const result = await applySebpaySessionResult({ sale, session, eventId });
+  ok(res, { received: true, ...result }, 'Webhook SEBPAY traité');
 });

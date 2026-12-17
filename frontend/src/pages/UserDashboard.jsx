@@ -54,7 +54,9 @@ export default function UserDashboard() {
   const [error, setError] = useState(null);
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
   const [payingOrder, setPayingOrder] = useState(null);
+  const [payingSebpayId, setPayingSebpayId] = useState(null);
   const [ikeepayOpen, setIkeepayOpen] = useState(false);
 
   const load = useCallback(async (silent = false) => {
@@ -62,18 +64,19 @@ export default function UserDashboard() {
     else setLoading(true);
     setError(null);
     try {
-      const [bannersRes, ticketsRes, myTicketsRes, myOrdersRes, ikpRes] = await Promise.all([
+      const [bannersRes, ticketsRes, myTicketsRes, myOrdersRes, payRes] = await Promise.all([
         api.get('/concert-banners?placement=tickets').catch(() => ({ data: { data: { banners: [] } } })),
         api.get('/tickets'),
         api.get('/tickets/orders/mine'),
         api.get('/orders/mine'),
-        api.get('/payments/ikeepay/config').catch(() => ({ data: { data: { ikeepay: {} } } })),
+        api.get('/payments/config').catch(() => ({ data: { data: { ikeepay: {}, sebpay: {} } } })),
       ]);
       setBanners(bannersRes.data.data.banners || []);
       setTickets(ticketsRes.data.data.tickets || []);
       setTicketOrders(myTicketsRes.data.data.ticketOrders || []);
       setOrders(myOrdersRes.data.data.orders || []);
-      setIkeepayConfig(ikpRes.data.data.ikeepay || {});
+      setIkeepayConfig(payRes.data.data?.ikeepay || {});
+      setSebpayConfig(payRes.data.data?.sebpay || {});
     } catch (err) {
       setError(err.message);
     } finally {
@@ -81,6 +84,24 @@ export default function UserDashboard() {
       setRefreshing(false);
     }
   }, []);
+
+  const handlePaySebpay = async (orderId) => {
+    setPayingSebpayId(orderId);
+    try {
+      const res = await api.post('/payments/sebpay/session', {
+        orderId,
+        origin: window.location.origin,
+      });
+      const checkoutUrl = res.data.data?.checkoutUrl;
+      if (!checkoutUrl) {
+        throw new Error('URL de paiement SEBPAY introuvable.');
+      }
+      window.location.href = checkoutUrl;
+    } catch (err) {
+      toast.error('Erreur SEBPAY', err.message);
+      setPayingSebpayId(null);
+    }
+  };
 
   useEffect(() => {
     load();
@@ -429,8 +450,25 @@ export default function UserDashboard() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
-                      <span>Réf : {item.ikeepayRef || item.paymentReference || 'En attente'}</span>
+                      <span>Réf : {item.sebpayTransactionId || item.ikeepayRef || item.paymentReference || 'En attente'}</span>
                       <div className="flex items-center gap-2">
+                        {item.paymentStatus === 'pending' &&
+                        item.paymentMethod === 'sebpay' &&
+                        sebpayConfig.enabled &&
+                        sebpayConfig.configured ? (
+                          <Button
+                            size="sm"
+                            disabled={payingSebpayId === item.ticketCode}
+                            onClick={() => handlePaySebpay(item.ticketCode)}
+                          >
+                            {payingSebpayId === item.ticketCode ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Smartphone className="h-3.5 w-3.5" />
+                            )}
+                            Payer via SEBPAY
+                          </Button>
+                        ) : null}
                         {item.paymentStatus === 'pending' &&
                         item.paymentMethod === 'ikeepay' &&
                         ikeepayConfig.enabled &&
@@ -498,6 +536,25 @@ export default function UserDashboard() {
                       <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
                         <CheckCircle2 className="h-3.5 w-3.5" /> Commande livrée
                       </p>
+                    ) : null}
+                    {order.paymentStatus === 'pending' &&
+                    order.paymentMethod === 'sebpay' &&
+                    sebpayConfig.enabled &&
+                    sebpayConfig.configured ? (
+                      <div className="mt-3">
+                        <Button
+                          size="sm"
+                          disabled={payingSebpayId === order.orderNumber}
+                          onClick={() => handlePaySebpay(order.orderNumber)}
+                        >
+                          {payingSebpayId === order.orderNumber ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Smartphone className="h-3.5 w-3.5" />
+                          )}
+                          Payer via SEBPAY
+                        </Button>
+                      </div>
                     ) : null}
                   </div>
                 );

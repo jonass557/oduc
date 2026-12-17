@@ -47,7 +47,7 @@ const orderSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ['ikeepay', 'mobile_money', 'cash_on_delivery'],
+      enum: ['ikeepay', 'sebpay', 'mobile_money', 'cash_on_delivery'],
       required: true,
     },
     paymentStatus: {
@@ -57,6 +57,9 @@ const orderSchema = new mongoose.Schema(
     },
     mtnPhone: { type: String, trim: true, default: '' },
     ikeepayRef: { type: String, trim: true, default: '' },
+    sebpaySessionId: { type: String, trim: true, default: '' },
+    sebpayTransactionId: { type: String, trim: true, default: '' },
+    sebpayEventId: { type: String, trim: true, default: '' },
   },
   { timestamps: true }
 );

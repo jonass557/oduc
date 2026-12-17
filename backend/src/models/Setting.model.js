@@ -27,6 +27,13 @@ const settingSchema = new mongoose.Schema(
       secretKey: { type: String, trim: true, default: '' },
       currency: { type: String, trim: true, uppercase: true, default: 'XOF' },
     },
+    sebpay: {
+      enabled: { type: Boolean, default: false },
+      publicKey: { type: String, trim: true, default: '' },
+      secretKey: { type: String, trim: true, default: '' },
+      webhookSecret: { type: String, trim: true, default: '' },
+      currency: { type: String, trim: true, uppercase: true, default: 'XOF' },
+    },
     seedMeta: {
       initialSeeded: { type: Boolean, default: false },
       concertSeeded: { type: Boolean, default: false },

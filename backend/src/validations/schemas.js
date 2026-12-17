@@ -82,7 +82,7 @@ export const orderSchema = z.object({
   }),
   items: z.array(orderItemSchema).min(1, 'Le panier est vide'),
   shippingFee: z.number().min(0).optional().default(0),
-  paymentMethod: z.enum(['ikeepay', 'mobile_money', 'cash_on_delivery']),
+  paymentMethod: z.enum(['ikeepay', 'sebpay', 'mobile_money', 'cash_on_delivery']),
   mtnPhone: z.string().optional().default(''),
 });
 
@@ -142,8 +142,8 @@ export const publishToggleSchema = z.object({
 export const ticketPurchaseSchema = z
   .object({
     quantity: z.number().int().min(1, 'Quantité minimale : 1').max(20, 'Maximum 20 tickets par achat'),
-    paymentMethod: z.enum(['ikeepay', 'mobile_money']).optional().default('mobile_money'),
-    mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'ikeepay']).optional().default('mtn'),
+    paymentMethod: z.enum(['ikeepay', 'sebpay', 'mobile_money']).optional().default('mobile_money'),
+    mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'ikeepay', 'sebpay']).optional().default('mtn'),
     mobileMoneyPhone: z.string().max(30).optional().default(''),
     buyer: z.object({
       fullName: z.string().min(2, 'Nom complet requis').max(120),
@@ -175,6 +175,25 @@ export const ikeepaySettingsSchema = z.object({
 export const ikeepayVerifySchema = z.object({
   orderId: z.string().min(2, 'Identifiant de commande requis').max(100),
   reference: z.string().max(150).optional().default(''),
+});
+
+export const sebpaySettingsSchema = z.object({
+  enabled: z.boolean().optional(),
+  disableIkeepay: z.boolean().optional(),
+  publicKey: z.string().max(250).optional().default(''),
+  secretKey: z.string().max(250).optional().default(''),
+  webhookSecret: z.string().max(250).optional().default(''),
+  currency: z.string().min(3).max(5).optional().default('XOF'),
+});
+
+export const sebpaySessionSchema = z.object({
+  orderId: z.string().min(2, 'Identifiant de commande requis').max(100),
+  origin: z.string().max(300).optional().default(''),
+});
+
+export const sebpayVerifySchema = z.object({
+  checkoutSessionId: z.string().max(150).optional().default(''),
+  orderId: z.string().max(100).optional().default(''),
 });
 
 export const siteSettingsSchema = z.object({

@@ -258,6 +258,11 @@ export default function AdminOrders() {
                           N° paiement : {order.mtnPhone}
                         </p>
                       ) : null}
+                      {order.sebpayTransactionId || order.sebpaySessionId ? (
+                        <p className="font-mono text-xs text-muted-foreground">
+                          Réf SEBPAY : {order.sebpayTransactionId || order.sebpaySessionId}
+                        </p>
+                      ) : null}
                       {order.ikeepayRef ? (
                         <p className="font-mono text-xs text-muted-foreground">
                           Réf Ikeepay : {order.ikeepayRef}

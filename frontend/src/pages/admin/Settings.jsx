@@ -35,13 +35,13 @@ import ErrorState from '@/components/admin/ErrorState';
 import { assetUrl } from '@/lib/assetUrl';
 import { cn } from '@/lib/utils';
 
-function getWebhookUrl() {
+function getWebhookUrl(provider = 'ikeepay') {
   const apiUrl = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
   if (/^https?:\/\//i.test(apiUrl)) {
     const base = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
-    return `${base}/webhooks/ikeepay`;
+    return `${base}/webhooks/${provider}`;
   }
-  return 'https://oduc-api.onrender.com/api/webhooks/ikeepay';
+  return `https://oduc-api.onrender.com/api/webhooks/${provider}`;
 }
 
 export default function AdminSettings() {
@@ -54,9 +54,12 @@ export default function AdminSettings() {
   const [savingSite, setSavingSite] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savingIkp, setSavingIkp] = useState(false);
+  const [savingSeb, setSavingSeb] = useState(false);
   const [error, setError] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   const [showSecret, setShowSecret] = useState(false);
+  const [showSebSecret, setShowSebSecret] = useState(false);
+  const [showSebWebhookSecret, setShowSebWebhookSecret] = useState(false);
 
   // Paramètres généraux du site (logo, contact, WhatsApp)
   const [logoUrl, setLogoUrl] = useState('');
@@ -73,17 +76,32 @@ export default function AdminSettings() {
   const [secretKeyMasked, setSecretKeyMasked] = useState('');
   const [hasSecretKey, setHasSecretKey] = useState(false);
   const [currency, setCurrency] = useState('XOF');
+
+  // Paramètres SEBPAY
+  const [sebEnabled, setSebEnabled] = useState(false);
+  const [sebDisableIkeepay, setSebDisableIkeepay] = useState(true);
+  const [sebPublicKey, setSebPublicKey] = useState('');
+  const [sebSecretKey, setSebSecretKey] = useState('');
+  const [sebSecretKeyMasked, setSebSecretKeyMasked] = useState('');
+  const [sebHasSecretKey, setSebHasSecretKey] = useState(false);
+  const [sebWebhookSecret, setSebWebhookSecret] = useState('');
+  const [sebWebhookSecretMasked, setSebWebhookSecretMasked] = useState('');
+  const [sebHasWebhookSecret, setSebHasWebhookSecret] = useState(false);
+  const [sebCurrency, setSebCurrency] = useState('XOF');
+
   const [cloudinaryActive, setCloudinaryActive] = useState(null);
 
-  const webhookUrl = getWebhookUrl();
+  const ikeepayWebhookUrl = getWebhookUrl('ikeepay');
+  const sebpayWebhookUrl = getWebhookUrl('sebpay');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [siteRes, ikpRes, healthRes] = await Promise.all([
+      const [siteRes, ikpRes, sebRes, healthRes] = await Promise.all([
         api.get('/settings/site'),
         api.get('/settings/ikeepay'),
+        api.get('/settings/sebpay'),
         api.get('/health').catch(() => null),
       ]);
 
@@ -104,6 +122,17 @@ export default function AdminSettings() {
       setHasSecretKey(Boolean(cfg.hasSecretKey));
       setCurrency(cfg.currency || 'XOF');
       setSecretKey('');
+
+      const seb = sebRes.data.data.sebpay || {};
+      setSebEnabled(Boolean(seb.enabled));
+      setSebPublicKey(seb.publicKey || '');
+      setSebSecretKeyMasked(seb.secretKeyMasked || '');
+      setSebHasSecretKey(Boolean(seb.hasSecretKey));
+      setSebWebhookSecretMasked(seb.webhookSecretMasked || '');
+      setSebHasWebhookSecret(Boolean(seb.hasWebhookSecret));
+      setSebCurrency(seb.currency || 'XOF');
+      setSebSecretKey('');
+      setSebWebhookSecret('');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -194,12 +223,58 @@ export default function AdminSettings() {
     }
   };
 
-  const handleCopyWebhook = async () => {
+  const handleSaveSebpay = async (e) => {
+    e.preventDefault();
+    if (sebEnabled && (!sebPublicKey.trim() || (!sebHasSecretKey && !sebSecretKey.trim()))) {
+      toast.error(
+        'Clés API requises',
+        'Renseignez la clé publique (pk_...) et la clé secrète (sk_...) SEBPAY.'
+      );
+      return;
+    }
+
+    setSavingSeb(true);
     try {
-      await navigator.clipboard.writeText(webhookUrl);
-      setCopied(true);
+      const payload = {
+        enabled: sebEnabled,
+        disableIkeepay: sebEnabled && sebDisableIkeepay,
+        publicKey: sebPublicKey.trim(),
+        currency: sebCurrency,
+      };
+      if (sebSecretKey.trim()) payload.secretKey = sebSecretKey.trim();
+      if (sebWebhookSecret.trim()) payload.webhookSecret = sebWebhookSecret.trim();
+
+      const res = await api.put('/settings/sebpay', payload);
+      const seb = res.data.data.sebpay;
+      setSebEnabled(Boolean(seb.enabled));
+      setSebPublicKey(seb.publicKey || '');
+      setSebSecretKeyMasked(seb.secretKeyMasked || '');
+      setSebHasSecretKey(Boolean(seb.hasSecretKey));
+      setSebWebhookSecretMasked(seb.webhookSecretMasked || '');
+      setSebHasWebhookSecret(Boolean(seb.hasWebhookSecret));
+      setSebCurrency(seb.currency || 'XOF');
+      setSebSecretKey('');
+      setSebWebhookSecret('');
+      if (payload.disableIkeepay) setEnabled(false);
+
+      toast.success(
+        seb.enabled && payload.disableIkeepay
+          ? 'SEBPAY activé et Ikeepay désactivé'
+          : 'Paramètres SEBPAY enregistrés'
+      );
+    } catch (err) {
+      toast.error('Enregistrement impossible', err.message);
+    } finally {
+      setSavingSeb(false);
+    }
+  };
+
+  const handleCopyWebhook = async (url, key) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(key);
       toast.success('URL Webhook copiée');
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => setCopied(''), 2000);
     } catch {
       toast.error('Copie impossible');
     }
@@ -209,8 +284,8 @@ export default function AdminSettings() {
     <div className="space-y-6 pb-6">
       <AdminPageHeader
         icon={SettingsIcon}
-        title="Paramètres du site & Paiement"
-        description="Modifiez le logo, les coordonnées de contact, le routage WhatsApp/Email et vos clés API Ikeepay."
+        title="Paramètres du site & Paiements"
+        description="Modifiez le logo, les coordonnées de contact et activez la passerelle de paiement SEBPAY ou Ikeepay."
       />
 
       <div className="flex flex-wrap gap-2">
@@ -229,6 +304,22 @@ export default function AdminSettings() {
         </button>
         <button
           type="button"
+          onClick={() => setTab('sebpay')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all',
+            tab === 'sebpay'
+              ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
+              : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-primary'
+          )}
+        >
+          <KeyRound className="h-3.5 w-3.5" />
+          Paiement SEBPAY
+          {sebEnabled ? (
+            <span className="ml-1 h-2 w-2 rounded-full bg-emerald-400" title="Actif" />
+          ) : null}
+        </button>
+        <button
+          type="button"
           onClick={() => setTab('ikeepay')}
           className={cn(
             'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all',
@@ -239,6 +330,9 @@ export default function AdminSettings() {
         >
           <KeyRound className="h-3.5 w-3.5" />
           Paiement Ikeepay
+          {enabled ? (
+            <span className="ml-1 h-2 w-2 rounded-full bg-emerald-400" title="Actif" />
+          ) : null}
         </button>
       </div>
 
@@ -421,6 +515,223 @@ export default function AdminSettings() {
             </Button>
           </div>
         </form>
+      ) : tab === 'sebpay' ? (
+        <div className="mx-auto max-w-3xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-5 py-4 shadow-soft">
+            <div className="flex items-center gap-3">
+              {sebEnabled && sebPublicKey && sebHasSecretKey ? (
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              ) : (
+                <AlertCircle className="h-5 w-5 text-amber-500" />
+              )}
+              <div>
+                <p className="text-sm font-bold">
+                  Statut SEBPAY :{' '}
+                  {sebEnabled && sebPublicKey && sebHasSecretKey
+                    ? 'Actif et opérationnel'
+                    : sebEnabled
+                      ? 'Clés API incomplètes'
+                      : 'Désactivé'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Passerelle active :{' '}
+                  <strong>
+                    {sebEnabled && enabled
+                      ? 'SEBPAY + Ikeepay'
+                      : sebEnabled
+                        ? 'SEBPAY uniquement'
+                        : enabled
+                          ? 'Ikeepay uniquement'
+                          : 'Aucune passerelle en ligne'}
+                  </strong>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {sebPublicKey ? (
+                <Badge variant="mint">
+                  {sebPublicKey.startsWith('pk_test_') ? 'Mode Sandbox' : 'Mode Live'}
+                </Badge>
+              ) : null}
+              <Badge variant={sebEnabled && sebPublicKey && sebHasSecretKey ? 'success' : 'warning'}>
+                {sebEnabled ? 'Activé' : 'Désactivé'}
+              </Badge>
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveSebpay} className="space-y-5">
+            <FormSection
+              icon={KeyRound}
+              title="Clés API SEBPAY (v2)"
+              description="Insérez vos clés depuis votre tableau de bord SEBPAY (app.sebpay.africa). Les clés pk_test_ utilisent automatiquement la Sandbox ; pk_live_ utilisent la Production."
+            >
+              <div className="space-y-3">
+                <Checkbox
+                  id="seb-enabled"
+                  label="Activer le paiement SEBPAY (Mobile Money)"
+                  description="Active le checkout hébergé SEBPAY pour tous les achats (boutique et billetterie concert)"
+                  checked={sebEnabled}
+                  onChange={(e) => setSebEnabled(e.target.checked)}
+                />
+                {sebEnabled && enabled ? (
+                  <Checkbox
+                    id="seb-disable-ikp"
+                    label="Désactiver Ikeepay automatiquement"
+                    description="Bascule uniquement sur SEBPAY et masque Ikeepay côté clients"
+                    checked={sebDisableIkeepay}
+                    onChange={(e) => setSebDisableIkeepay(e.target.checked)}
+                  />
+                ) : null}
+              </div>
+
+              <div>
+                <Label htmlFor="seb-pk">Clé Publique SEBPAY (X-Public-Key) *</Label>
+                <Input
+                  id="seb-pk"
+                  className="mt-1.5 font-mono text-sm"
+                  placeholder="pk_live_... ou pk_test_..."
+                  value={sebPublicKey}
+                  onChange={(e) => setSebPublicKey(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="seb-sk">Clé Secrète SEBPAY (X-Secret-Key) *</Label>
+                  {sebHasSecretKey ? (
+                    <Badge variant="mint" className="font-mono text-[11px]">
+                      Enregistrée : {sebSecretKeyMasked}
+                    </Badge>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Aucune clé enregistrée</span>
+                  )}
+                </div>
+                <div className="relative mt-1.5">
+                  <Input
+                    id="seb-sk"
+                    type={showSebSecret ? 'text' : 'password'}
+                    className="pr-10 font-mono text-sm"
+                    placeholder={
+                      sebHasSecretKey
+                        ? 'Laisser vide pour conserver la clé actuelle'
+                        : 'sk_live_... ou sk_test_...'
+                    }
+                    value={sebSecretKey}
+                    onChange={(e) => setSebSecretKey(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSebSecret((v) => !v)}
+                    aria-label={showSebSecret ? 'Masquer' : 'Afficher'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showSebSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Utilisée uniquement côté serveur pour créer et vérifier les sessions{' '}
+                  <code>/checkout/sessions</code>. Jamais exposée au navigateur.
+                </p>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="seb-wh">Secret de signature Webhook (optionnel)</Label>
+                  {sebHasWebhookSecret ? (
+                    <Badge variant="mint" className="font-mono text-[11px]">
+                      Enregistré : {sebWebhookSecretMasked}
+                    </Badge>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Non défini</span>
+                  )}
+                </div>
+                <div className="relative mt-1.5">
+                  <Input
+                    id="seb-wh"
+                    type={showSebWebhookSecret ? 'text' : 'password'}
+                    className="pr-10 font-mono text-sm"
+                    placeholder={
+                      sebHasWebhookSecret
+                        ? 'Laisser vide pour conserver le secret actuel'
+                        : 'whsec_...'
+                    }
+                    value={sebWebhookSecret}
+                    onChange={(e) => setSebWebhookSecret(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowSebWebhookSecret((v) => !v)}
+                    aria-label={showSebWebhookSecret ? 'Masquer' : 'Afficher'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showSebWebhookSecret ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Permet de vérifier l’en-tête HMAC-SHA256{' '}
+                  <code>X-SebPay-Webhook-Signature</code> sur votre webhook.
+                </p>
+              </div>
+
+              <div className="max-w-xs">
+                <Label htmlFor="seb-currency">Devise</Label>
+                <Select
+                  id="seb-currency"
+                  className="mt-1.5"
+                  value={sebCurrency}
+                  onChange={(e) => setSebCurrency(e.target.value)}
+                >
+                  <option value="XOF">XOF (FCFA — UEMOA)</option>
+                  <option value="XAF">XAF (FCFA — CEMAC)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="USD">USD ($)</option>
+                </Select>
+              </div>
+            </FormSection>
+
+            <div className="flex justify-end">
+              <Button type="submit" size="lg" disabled={savingSeb}>
+                {savingSeb ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                Enregistrer les paramètres SEBPAY
+              </Button>
+            </div>
+          </form>
+
+          <FormSection
+            icon={Webhook}
+            title="Lien Webhook à configurer dans SEBPAY"
+            description="URL de notification (callback_url) envoyée automatiquement lors de chaque paiement et configurable dans votre espace SEBPAY."
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <Input
+                readOnly
+                value={sebpayWebhookUrl}
+                className="flex-1 bg-muted/50 font-mono text-xs sm:text-sm"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleCopyWebhook(sebpayWebhookUrl, 'sebpay')}
+              >
+                {copied === 'sebpay' ? (
+                  <Check className="h-4 w-4 text-emerald-600" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )}
+                {copied === 'sebpay' ? 'Copié' : 'Copier'}
+              </Button>
+            </div>
+          </FormSection>
+        </div>
       ) : (
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-5 py-4 shadow-soft">
@@ -547,16 +858,20 @@ export default function AdminSettings() {
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 readOnly
-                value={webhookUrl}
+                value={ikeepayWebhookUrl}
                 className="flex-1 bg-muted/50 font-mono text-xs sm:text-sm"
               />
-              <Button type="button" variant="outline" onClick={handleCopyWebhook}>
-                {copied ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleCopyWebhook(ikeepayWebhookUrl, 'ikeepay')}
+              >
+                {copied === 'ikeepay' ? (
                   <Check className="h-4 w-4 text-emerald-600" />
                 ) : (
                   <Copy className="h-4 w-4" />
                 )}
-                {copied ? 'Copié' : 'Copier'}
+                {copied === 'ikeepay' ? 'Copié' : 'Copier'}
               </Button>
             </div>
 

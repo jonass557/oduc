@@ -45,6 +45,8 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
   const [purchased, setPurchased] = useState(null);
 
   const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
+  const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
+  const [selectedGateway, setSelectedGateway] = useState('mobile_money');
   const [pendingTicketOrder, setPendingTicketOrder] = useState(null);
   const [ikeepayOpen, setIkeepayOpen] = useState(false);
   const [ikeepayLoading, setIkeepayLoading] = useState(false);
@@ -52,8 +54,20 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
 
   useEffect(() => {
     api
-      .get('/payments/ikeepay/config')
-      .then((res) => setIkeepayConfig(res.data.data.ikeepay || {}))
+      .get('/payments/config')
+      .then((res) => {
+        const ikp = res.data.data?.ikeepay || {};
+        const seb = res.data.data?.sebpay || {};
+        setIkeepayConfig(ikp);
+        setSebpayConfig(seb);
+        if (seb.enabled && seb.configured) {
+          setSelectedGateway('sebpay');
+        } else if (ikp.enabled && ikp.publicKey) {
+          setSelectedGateway('ikeepay');
+        } else {
+          setSelectedGateway('mobile_money');
+        }
+      })
       .catch(() => {});
   }, []);
 
@@ -82,7 +96,10 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
 
   if (!ticket) return null;
 
-  const useIkeepay = Boolean(ikeepayConfig.enabled && ikeepayConfig.publicKey);
+  const sebpayActive = Boolean(sebpayConfig.enabled && sebpayConfig.configured);
+  const ikeepayActive = Boolean(ikeepayConfig.enabled && ikeepayConfig.publicKey);
+  const useSebpay = selectedGateway === 'sebpay' && sebpayActive;
+  const useIkeepay = selectedGateway === 'ikeepay' && ikeepayActive;
   const maxQty = Math.max(1, Math.min(20, ticket.quantity || 1));
   const total = (ticket.price || 0) * quantity;
 
@@ -93,13 +110,16 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
     const buyerEmail = email.trim() || authUser?.email || '';
     const buyerPhone = mobileMoneyPhone.trim() || authUser?.phone || '';
 
+    const activeMethod = useSebpay ? 'sebpay' : useIkeepay ? 'ikeepay' : 'mobile_money';
+    const activeOperator = useSebpay ? 'sebpay' : useIkeepay ? 'ikeepay' : operator;
+
     setSubmitting(true);
     setError('');
     try {
       const res = await api.post(`/tickets/${ticket._id}/purchase`, {
         quantity,
-        paymentMethod: useIkeepay ? 'ikeepay' : 'mobile_money',
-        mobileMoneyOperator: useIkeepay ? 'ikeepay' : operator,
+        paymentMethod: activeMethod,
+        mobileMoneyOperator: activeOperator,
         mobileMoneyPhone: buyerPhone,
         buyer: {
           fullName: buyerName,
@@ -108,6 +128,19 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
         },
       });
       const { ticketOrder, remainingQuantity } = res.data.data;
+
+      if (useSebpay) {
+        const sessRes = await api.post('/payments/sebpay/session', {
+          orderId: ticketOrder.ticketCode,
+          origin: window.location.origin,
+        });
+        const checkoutUrl = sessRes.data.data?.checkoutUrl;
+        if (!checkoutUrl) {
+          throw new Error('URL de paiement SEBPAY introuvable.');
+        }
+        window.location.href = checkoutUrl;
+        return;
+      }
 
       if (useIkeepay) {
         setPendingTicketOrder({ ticketOrder, remainingQuantity });
@@ -354,16 +387,59 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 </div>
               </div>
 
-              {useIkeepay ? (
-                <div className="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
-                    <Smartphone className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <p className="text-sm font-bold">Paiement Mobile Money via Ikeepay</p>
-                    <p className="text-xs text-muted-foreground">
-                      MTN MoMo, Orange Money, Moov Money, Wave… interface sécurisée intégrée.
-                    </p>
+              {sebpayActive || ikeepayActive ? (
+                <div className="space-y-2.5">
+                  {sebpayActive && ikeepayActive ? (
+                    <Label className="flex items-center gap-2">
+                      <Smartphone className="h-4 w-4 text-primary" />
+                      Passerelle de paiement *
+                    </Label>
+                  ) : null}
+                  <div className={cn('grid gap-2.5', sebpayActive && ikeepayActive ? 'sm:grid-cols-2' : 'grid-cols-1')}>
+                    {sebpayActive ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGateway('sebpay')}
+                        className={cn(
+                          'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
+                          useSebpay
+                            ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                            : 'border-border bg-background hover:border-primary/40'
+                        )}
+                      >
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white">
+                          <Smartphone className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-bold">Mobile Money via SEBPAY</p>
+                          <p className="text-xs text-muted-foreground">
+                            MTN, Moov, Orange, Wave… redirection sécurisée SEBPAY.
+                          </p>
+                        </div>
+                      </button>
+                    ) : null}
+                    {ikeepayActive ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedGateway('ikeepay')}
+                        className={cn(
+                          'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
+                          useIkeepay
+                            ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                            : 'border-border bg-background hover:border-primary/40'
+                        )}
+                      >
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
+                          <Smartphone className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-bold">Mobile Money via Ikeepay</p>
+                          <p className="text-xs text-muted-foreground">
+                            MTN MoMo, Orange, Moov, Wave… interface intégrée.
+                          </p>
+                        </div>
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               ) : (
@@ -404,7 +480,7 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="mm-phone">
-                    {useIkeepay ? 'Téléphone *' : 'Numéro Mobile Money *'}
+                    {useSebpay || useIkeepay ? 'Téléphone *' : 'Numéro Mobile Money *'}
                   </Label>
                   <Input
                     id="mm-phone"
@@ -457,7 +533,9 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    {useIkeepay
+                    {useSebpay
+                      ? `Confirmer et payer ${formatPrice(total)} avec SEBPAY`
+                      : useIkeepay
                       ? `Confirmer et payer ${formatPrice(total)} avec Ikeepay`
                       : `Confirmer et payer ${formatPrice(total)} par Mobile Money`}
                   </>
