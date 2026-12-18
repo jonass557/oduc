@@ -30,12 +30,12 @@ const generateOrderNumber = async () => {
 };
 
 export const createOrder = asyncHandler(async (req, res) => {
-  const { items, customer, shippingFee = 0, paymentMethod, mtnPhone = '' } = req.body;
+  const { items, customer, shippingFee = 0, paymentMethod, mobileMoneyOperator = '', mtnPhone = '' } = req.body;
 
   if (paymentMethod === 'ikeepay') {
     const cfg = await getIkeepayConfig();
     if (!cfg.enabled || !cfg.publicKey) {
-      throw new ApiError(400, 'Le paiement Ikeepay n’est pas encore configuré par l’administrateur');
+      throw new ApiError(400, 'Le paiement en ligne n’est pas encore configuré par l’administrateur');
     }
   }
 
@@ -81,7 +81,9 @@ export const createOrder = asyncHandler(async (req, res) => {
     total,
     paymentMethod,
     paymentStatus: paymentMethod === 'mobile_money' ? 'pending' : 'pending',
-    mtnPhone: paymentMethod === 'mobile_money' ? mtnPhone : '',
+    mobileMoneyOperator:
+      paymentMethod === 'mobile_money' || paymentMethod === 'sebpay' ? mobileMoneyOperator : '',
+    mtnPhone: paymentMethod === 'mobile_money' || paymentMethod === 'sebpay' ? mtnPhone : '',
     status: 'pending',
   });
 
@@ -102,6 +104,8 @@ export const getOrders = asyncHandler(async (req, res) => {
     filter.$or = [
       { orderNumber: { $regex: q, $options: 'i' } },
       { ikeepayRef: { $regex: q, $options: 'i' } },
+      { sebpayTransactionId: { $regex: q, $options: 'i' } },
+      { sebpaySessionId: { $regex: q, $options: 'i' } },
       { mtnPhone: { $regex: q, $options: 'i' } },
       { 'customer.fullName': { $regex: q, $options: 'i' } },
       { 'customer.email': { $regex: q, $options: 'i' } },

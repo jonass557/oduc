@@ -1,7 +1,10 @@
+import mongoose from 'mongoose';
 import Ticket from '../models/Ticket.model.js';
 import TicketOrder from '../models/TicketOrder.model.js';
 import { getIkeepayConfig } from '../services/ikeepay.service.js';
 import { getSebpayConfig } from '../services/sebpay.service.js';
+import { sendTicketPurchaseEmail } from '../services/email.service.js';
+import { resolveTicketPdfBuffer } from '../services/ticketPdf.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok, created } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -44,7 +47,10 @@ export const getTickets = asyncHandler(async (req, res) => {
 });
 
 export const getTicketById = asyncHandler(async (req, res) => {
-  const ticket = await Ticket.findById(req.params.id);
+  const { id } = req.params;
+  const ticket = mongoose.Types.ObjectId.isValid(id)
+    ? await Ticket.findById(id)
+    : await Ticket.findOne({ slug: id.toLowerCase() });
   if (!ticket) throw new ApiError(404, 'Ticket introuvable');
   if (!ticket.isPublished && req.user?.role !== 'admin') {
     throw new ApiError(404, 'Ticket introuvable');
@@ -94,7 +100,7 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
   if (paymentMethod === 'ikeepay') {
     const cfg = await getIkeepayConfig();
     if (!cfg.enabled || !cfg.publicKey) {
-      throw new ApiError(400, 'Le paiement Ikeepay n’est pas encore configuré par l’administrateur');
+      throw new ApiError(400, 'Le paiement en ligne n’est pas encore configuré par l’administrateur');
     }
   }
 
@@ -147,6 +153,7 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
       venue: ticket.venue,
       price: ticket.price,
       image: ticket.image || '',
+      pdfUrl: ticket.pdfUrl || '',
     },
     user: req.user?._id || null,
     buyer,
@@ -154,11 +161,22 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
     unitPrice,
     total,
     paymentMethod,
-    mobileMoneyOperator: isGateway ? paymentMethod : mobileMoneyOperator,
-    mobileMoneyPhone: isGateway ? buyer.phone : mobileMoneyPhone,
+    mobileMoneyOperator:
+      paymentMethod === 'sebpay'
+        ? mobileMoneyOperator && ['mtn', 'orange', 'moov', 'wave'].includes(mobileMoneyOperator)
+          ? mobileMoneyOperator
+          : 'sebpay'
+        : isGateway
+          ? paymentMethod
+          : mobileMoneyOperator,
+    mobileMoneyPhone: mobileMoneyPhone || buyer.phone,
     paymentReference,
     paymentStatus: isGateway ? 'pending' : 'paid',
   });
+
+  if (ticketOrder.paymentStatus === 'paid') {
+    await sendTicketPurchaseEmail(ticketOrder);
+  }
 
   created(
     res,
@@ -166,7 +184,7 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
     paymentMethod === 'sebpay'
       ? 'Réservation créée — redirection vers SEBPAY'
       : paymentMethod === 'ikeepay'
-        ? 'Réservation créée — finalisez le paiement Ikeepay'
+        ? 'Réservation créée — finalisez votre paiement en ligne'
         : 'Achat effectué par Mobile Money avec succès'
   );
 });
@@ -175,7 +193,7 @@ export const getMyTicketOrders = asyncHandler(async (req, res) => {
   const ticketOrders = await TicketOrder.find({
     $or: [{ user: req.user._id }, { 'buyer.email': req.user.email }],
   })
-    .populate('ticket', 'title tier concertTitle eventDate venue image')
+    .populate('ticket', 'title tier concertTitle eventDate venue image pdfUrl pdfName')
     .sort({ createdAt: -1 });
   ok(res, { ticketOrders });
 });
@@ -189,6 +207,8 @@ export const getAllTicketOrders = asyncHandler(async (req, res) => {
       { ticketCode: { $regex: q, $options: 'i' } },
       { paymentReference: { $regex: q, $options: 'i' } },
       { ikeepayRef: { $regex: q, $options: 'i' } },
+      { sebpayTransactionId: { $regex: q, $options: 'i' } },
+      { sebpaySessionId: { $regex: q, $options: 'i' } },
       { 'buyer.fullName': { $regex: q, $options: 'i' } },
       { 'buyer.email': { $regex: q, $options: 'i' } },
       { 'buyer.phone': { $regex: q, $options: 'i' } },
@@ -198,7 +218,7 @@ export const getAllTicketOrders = asyncHandler(async (req, res) => {
   }
 
   const ticketOrders = await TicketOrder.find(filter)
-    .populate('ticket', 'title tier concertTitle eventDate venue image')
+    .populate('ticket', 'title tier concertTitle eventDate venue image pdfUrl pdfName')
     .populate('user', 'firstName lastName email phone role createdAt')
     .sort({ createdAt: -1 });
 
@@ -212,10 +232,35 @@ export const updateTicketOrderStatus = asyncHandler(async (req, res) => {
     { paymentStatus },
     { new: true, runValidators: true }
   )
-    .populate('ticket', 'title tier concertTitle eventDate venue image')
+    .populate('ticket', 'title tier concertTitle eventDate venue image pdfUrl pdfName')
     .populate('user', 'firstName lastName email phone role createdAt');
   if (!ticketOrder) throw new ApiError(404, 'Achat de ticket introuvable');
+  if (paymentStatus === 'paid' && !ticketOrder.emailSent) {
+    await sendTicketPurchaseEmail(ticketOrder);
+  }
   ok(res, { ticketOrder }, 'Statut du ticket mis à jour');
+});
+
+export const downloadTicketOrderPdf = asyncHandler(async (req, res) => {
+  const ticketOrder = await TicketOrder.findById(req.params.id).populate('ticket', 'pdfUrl pdfName');
+  if (!ticketOrder) throw new ApiError(404, 'Billet introuvable');
+
+  const isOwner =
+    String(ticketOrder.user || '') === String(req.user._id) ||
+    String(ticketOrder.buyer?.email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
+  if (req.user.role !== 'admin' && !isOwner) {
+    throw new ApiError(403, 'Accès refusé à ce billet');
+  }
+
+  if (ticketOrder.paymentStatus !== 'paid' && req.user.role !== 'admin') {
+    throw new ApiError(400, 'Le téléchargement du billet PDF est disponible une fois le paiement confirmé');
+  }
+
+  const { buffer, filename } = await resolveTicketPdfBuffer(ticketOrder);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Content-Length', buffer.length);
+  res.send(buffer);
 });
 
 export const deleteTicketOrder = asyncHandler(async (req, res) => {
@@ -235,5 +280,6 @@ export default {
   getMyTicketOrders,
   getAllTicketOrders,
   updateTicketOrderStatus,
+  downloadTicketOrderPdf,
   deleteTicketOrder,
 };

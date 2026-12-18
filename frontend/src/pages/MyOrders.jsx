@@ -6,7 +6,6 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import Reveal from '@/components/Reveal';
-import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
 import { useToast } from '@/components/ui/toast';
 import { formatDateTime, formatPrice, ORDER_STATUS_META, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_META } from '@/lib/utils';
 import { cn } from '@/lib/utils';
@@ -19,11 +18,8 @@ export default function MyOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
   const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
-  const [payingOrder, setPayingOrder] = useState(null);
   const [payingSebpayId, setPayingSebpayId] = useState(null);
-  const [ikeepayOpen, setIkeepayOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -31,10 +27,9 @@ export default function MyOrdersPage() {
     try {
       const [res, payRes] = await Promise.all([
         api.get('/orders/mine'),
-        api.get('/payments/config').catch(() => ({ data: { data: { ikeepay: {}, sebpay: {} } } })),
+        api.get('/payments/config').catch(() => ({ data: { data: { sebpay: {} } } })),
       ]);
       setOrders(res.data.data.orders);
-      setIkeepayConfig(payRes.data.data?.ikeepay || {});
       setSebpayConfig(payRes.data.data?.sebpay || {});
     } catch (err) {
       setError(err.message);
@@ -95,106 +90,109 @@ export default function MyOrdersPage() {
           </Button>
         </div>
       ) : orders.length === 0 ? (
-        <Reveal className="mx-auto mt-10 max-w-md rounded-3xl border border-border/70 bg-card p-12 text-center shadow-soft">
-          <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary/10 text-primary">
-            <Package className="h-8 w-8" />
-          </span>
-          <p className="mt-6 text-lg font-bold">Aucune commande pour le moment</p>
+        <div className="mt-8 rounded-3xl border border-border/70 bg-card p-16 text-center shadow-soft">
+          <Package className="mx-auto h-12 w-12 text-muted-foreground" />
+          <p className="mt-4 text-xl font-bold">Vous n’avez pas encore passé de commande</p>
           <p className="mt-1 text-sm text-muted-foreground">
-            Vos futures commandes apparaîtront ici.
+            Parcourez notre catalogue et commandez votre premier article.
           </p>
-          <Button asChild className="mt-6">
-            <Link to="/boutique">Commencer mes achats</Link>
+          <Button asChild size="lg" className="mt-6">
+            <Link to="/boutique">Découvrir la boutique</Link>
           </Button>
-        </Reveal>
+        </div>
       ) : (
         <div className="mt-8 space-y-5">
           {orders.map((order, index) => {
-            const statusMeta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending;
-            const cancelled = order.status === 'cancelled';
+            const meta = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending;
             const currentStep = FLOW.indexOf(order.status);
 
             return (
               <Reveal
                 key={order._id}
-                delay={index * 70}
-                className="card-lift rounded-2xl border border-border/70 bg-card p-6 shadow-soft hover:border-primary/40"
+                delay={index * 60}
+                className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft"
               >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-3">
-                      <p className="font-black tracking-tight">{order.orderNumber}</p>
-                      <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
-                    </div>
-                    <p className="mt-1 text-sm text-muted-foreground">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 bg-muted/30 px-6 py-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="font-bold tracking-tight">{order.orderNumber}</span>
+                    <Badge variant={meta.variant}>{meta.label}</Badge>
+                    <span className="text-xs text-muted-foreground">
                       {formatDateTime(order.createdAt)}
-                    </p>
+                    </span>
                   </div>
-                  <div className="text-right">
-                    <p className="text-xl font-black text-primary">{formatPrice(order.total)}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {order.items.length} article{order.items.length > 1 ? 's' : ''}
-                    </p>
-                  </div>
+                  <span className="text-lg font-black text-primary">{formatPrice(order.total)}</span>
                 </div>
 
-                {!cancelled && currentStep >= 0 && (
-                  <div className="mt-6">
-                    <div className="flex items-center gap-1.5">
-                      {FLOW.map((step, stepIndex) => (
-                        <div key={step} className="flex flex-1 items-center gap-1.5">
-                          <span
-                            className={cn(
-                              'h-1.5 flex-1 rounded-full transition-colors duration-500',
-                              stepIndex <= currentStep
-                                ? 'bg-gradient-to-r from-brand-500 to-brand-600'
-                                : 'bg-border'
+                {order.status !== 'cancelled' && (
+                  <div className="border-b border-border/70 px-6 py-4">
+                    <div className="flex items-center justify-between gap-2">
+                      {FLOW.map((step, i) => {
+                        const done = currentStep >= i;
+                        const label = ORDER_STATUS_META[step]?.label || step;
+                        return (
+                          <div key={step} className="flex flex-1 items-center gap-2 last:flex-none">
+                            <div className="flex flex-col items-center gap-1">
+                              <span
+                                className={cn(
+                                  'grid h-7 w-7 place-items-center rounded-full text-xs font-bold transition-colors',
+                                  done
+                                    ? 'bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm'
+                                    : 'border border-border bg-background text-muted-foreground'
+                                )}
+                              >
+                                {done ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
+                              </span>
+                              <span
+                                className={cn(
+                                  'hidden text-[11px] font-medium sm:block',
+                                  done ? 'text-foreground' : 'text-muted-foreground'
+                                )}
+                              >
+                                {label}
+                              </span>
+                            </div>
+                            {i < FLOW.length - 1 && (
+                              <span
+                                className={cn(
+                                  'h-0.5 flex-1 rounded-full transition-colors',
+                                  currentStep > i ? 'bg-primary' : 'bg-border'
+                                )}
+                              />
                             )}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                    <div className="mt-2 flex justify-between text-[11px] font-medium text-muted-foreground">
-                      <span>Reçue</span>
-                      <span className="hidden sm:inline">Confirmée</span>
-                      <span className="hidden sm:inline">En préparation</span>
-                      <span>Expédiée</span>
-                      <span>Livrée</span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
-                <div className="mt-6 border-t border-border pt-5">
-                  <div className="flex flex-wrap gap-2">
-                    {order.items.slice(0, 5).map((item) => (
-                      <div
-                        key={item.product}
-                        className="flex items-center gap-2 rounded-xl bg-muted px-2.5 py-1.5 text-xs font-medium"
-                      >
-                        {item.image && (
-                          <img
-                            src={assetUrl(item.image)}
-                            alt=""
-                            className="h-7 w-7 rounded-lg object-cover"
-                            loading="lazy"
-                          />
-                        )}
-                        <span className="max-w-[12rem] truncate">{item.name}</span>
-                        <span className="text-muted-foreground">× {item.quantity}</span>
+                <div className="space-y-4 p-6">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {order.items.map((item) => (
+                      <div key={item.product} className="flex items-center gap-3 rounded-xl border border-border/70 p-2.5">
+                        <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted">
+                          {item.image ? (
+                            <img src={assetUrl(item.image)} alt={item.name} className="h-full w-full object-cover" />
+                          ) : (
+                            <ShoppingBag className="h-4 w-4 text-primary" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">{item.name}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {item.quantity} × {formatPrice(item.price)}
+                          </p>
+                        </div>
+                        <span className="text-sm font-bold">{formatPrice(item.price * item.quantity)}</span>
                       </div>
                     ))}
-                    {order.items.length > 5 && (
-                      <div className="flex items-center rounded-xl bg-muted px-2.5 py-1.5 text-xs font-medium text-muted-foreground">
-                        +{order.items.length - 5}
-                      </div>
-                    )}
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
-                    <div className="flex flex-wrap items-center gap-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border/70 pt-4 text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-4">
                       <span className="inline-flex items-center gap-1.5">
                         <CreditCard className="h-3.5 w-3.5 text-primary" />
-                        {PAYMENT_METHOD_LABELS[order.paymentMethod]}
+                        {PAYMENT_METHOD_LABELS[order.paymentMethod] || 'Mobile Money'}
                       </span>
                       {order.paymentStatus && (
                         <Badge variant={(PAYMENT_STATUS_META[order.paymentStatus] || PAYMENT_STATUS_META.pending).variant}>
@@ -230,21 +228,6 @@ export default function MyOrdersPage() {
                           Payer via SEBPAY
                         </Button>
                       ) : null}
-
-                      {order.paymentMethod === 'ikeepay' &&
-                      order.paymentStatus === 'pending' &&
-                      ikeepayConfig.enabled &&
-                      ikeepayConfig.publicKey ? (
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setPayingOrder(order);
-                            setIkeepayOpen(true);
-                          }}
-                        >
-                          <Smartphone className="h-3.5 w-3.5" /> Payer via Ikeepay
-                        </Button>
-                      ) : null}
                     </div>
                   </div>
                 </div>
@@ -253,31 +236,6 @@ export default function MyOrdersPage() {
           })}
         </div>
       )}
-
-      {payingOrder ? (
-        <IkeepayCheckoutOverlay
-          open={ikeepayOpen}
-          publicKey={ikeepayConfig.publicKey}
-          amount={payingOrder.total}
-          currency={ikeepayConfig.currency || 'XOF'}
-          orderId={payingOrder.orderNumber}
-          onSuccess={() => {
-            setIkeepayOpen(false);
-            setPayingOrder(null);
-            toast.success('Paiement confirmé !', payingOrder.orderNumber);
-            load();
-          }}
-          onClose={() => {
-            setIkeepayOpen(false);
-            setPayingOrder(null);
-          }}
-          onError={(err) => {
-            setIkeepayOpen(false);
-            setPayingOrder(null);
-            toast.error('Vérification échouée', err.message);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

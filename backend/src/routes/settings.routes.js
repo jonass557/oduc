@@ -4,6 +4,8 @@ import {
   updateAdminIkeepaySettings,
   getAdminSebpaySettings,
   updateAdminSebpaySettings,
+  getAdminSmtpSettings,
+  updateAdminSmtpSettings,
 } from '../controllers/payment.controller.js';
 import {
   getPublicSiteSettings,
@@ -15,6 +17,7 @@ import { validate } from '../middlewares/validate.middleware.js';
 import {
   ikeepaySettingsSchema,
   sebpaySettingsSchema,
+  smtpSettingsSchema,
   siteSettingsSchema,
 } from '../validations/schemas.js';
 
@@ -29,5 +32,8 @@ router.put('/ikeepay', auth, admin, validate(ikeepaySettingsSchema), updateAdmin
 
 router.get('/sebpay', auth, admin, getAdminSebpaySettings);
 router.put('/sebpay', auth, admin, validate(sebpaySettingsSchema), updateAdminSebpaySettings);
+
+router.get('/smtp', auth, admin, getAdminSmtpSettings);
+router.put('/smtp', auth, admin, validate(smtpSettingsSchema), updateAdminSmtpSettings);
 
 export default router;

@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Store,
   ShoppingCart,
+  ShoppingBag,
   Package,
   Star,
   Truck,
@@ -26,6 +27,7 @@ import { assetUrl } from '@/lib/assetUrl';
 
 export default function ProductDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const { addItem } = useCart();
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
@@ -101,6 +103,12 @@ export default function ProductDetailPage() {
   const handleAdd = () => {
     if (outOfStock) return;
     addItem(product, quantity);
+  };
+
+  const handleBuyNow = () => {
+    if (outOfStock) return;
+    addItem(product, quantity);
+    navigate('/checkout');
   };
 
   return (
@@ -241,17 +249,22 @@ export default function ProductDetailPage() {
                 </Button>
               </div>
 
-              <Button size="lg" onClick={handleAdd} disabled={outOfStock} className="group flex-1 sm:flex-none">
+              <Button size="lg" onClick={handleBuyNow} disabled={outOfStock} className="group flex-1 sm:flex-none">
                 {outOfStock ? (
                   <>
                     <Package className="h-4 w-4" /> Rupture de stock
                   </>
                 ) : (
                   <>
-                    <ShoppingCart className="h-4 w-4" />
-                    Ajouter au panier
+                    <ShoppingBag className="h-4 w-4" />
+                    Acheter maintenant
                   </>
                 )}
+              </Button>
+
+              <Button size="lg" variant="secondary" onClick={handleAdd} disabled={outOfStock} className="flex-1 sm:flex-none">
+                <ShoppingCart className="h-4 w-4" />
+                Ajouter au panier
               </Button>
 
               <Button asChild size="lg" variant="outline">

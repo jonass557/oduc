@@ -9,10 +9,13 @@ import {
   Calendar,
   MapPin,
   AlertCircle,
+  Download,
+  Mail,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useCart } from '@/contexts/CartContext';
 import { useToast } from '@/components/ui/toast';
+import { downloadTicketPdf } from '@/lib/downloadTicketPdf';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import Reveal from '@/components/Reveal';
@@ -29,6 +32,7 @@ export default function SebpayReturnPage() {
 
   const [loading, setLoading] = useState(true);
   const [retrying, setRetrying] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
 
@@ -48,7 +52,7 @@ export default function SebpayReturnPage() {
       });
       const data = res.data.data;
       setResult(data);
-      if (data.paid && data.type === 'order') {
+      if (data.paid) {
         clearCart();
       }
     } catch (err) {
@@ -175,6 +179,37 @@ export default function SebpayReturnPage() {
                   ) : null}
                 </div>
               )}
+
+              <div className="mt-4 space-y-3 border-t border-dashed border-border pt-4">
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Mail className="h-3.5 w-3.5 text-primary" />
+                  {record.emailSent
+                    ? `Billet PDF envoyé à ${record.buyer?.email}.`
+                    : 'Votre billet PDF est prêt au téléchargement immédiat.'}
+                </p>
+                <Button
+                  className="w-full"
+                  disabled={downloadingPdf}
+                  onClick={async () => {
+                    setDownloadingPdf(true);
+                    try {
+                      await downloadTicketPdf(record._id, record.ticketCode);
+                      toast.success('Téléchargement démarré', `billet-${record.ticketCode}.pdf`);
+                    } catch (err) {
+                      toast.error('Téléchargement impossible', err.message);
+                    } finally {
+                      setDownloadingPdf(false);
+                    }
+                  }}
+                >
+                  {downloadingPdf ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  Télécharger mon billet (PDF)
+                </Button>
+              </div>
             </div>
           ) : null}
 

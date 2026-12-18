@@ -35,7 +35,7 @@ import ErrorState from '@/components/admin/ErrorState';
 import { assetUrl } from '@/lib/assetUrl';
 import { cn } from '@/lib/utils';
 
-function getWebhookUrl(provider = 'ikeepay') {
+function getWebhookUrl(provider = 'sebpay') {
   const apiUrl = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
   if (/^https?:\/\//i.test(apiUrl)) {
     const base = /\/api$/i.test(apiUrl) ? apiUrl : `${apiUrl}/api`;
@@ -53,13 +53,13 @@ export default function AdminSettings() {
   const [loading, setLoading] = useState(true);
   const [savingSite, setSavingSite] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
-  const [savingIkp, setSavingIkp] = useState(false);
   const [savingSeb, setSavingSeb] = useState(false);
+  const [savingSmtp, setSavingSmtp] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState('');
-  const [showSecret, setShowSecret] = useState(false);
   const [showSebSecret, setShowSebSecret] = useState(false);
   const [showSebWebhookSecret, setShowSebWebhookSecret] = useState(false);
+  const [showSmtpPass, setShowSmtpPass] = useState(false);
 
   // Paramètres généraux du site (logo, contact, WhatsApp)
   const [logoUrl, setLogoUrl] = useState('');
@@ -69,17 +69,8 @@ export default function AdminSettings() {
   const [hours, setHours] = useState('Lun – Sam : 8h – 18h');
   const [contactDestination, setContactDestination] = useState('email');
 
-  // Paramètres Ikeepay
-  const [enabled, setEnabled] = useState(false);
-  const [publicKey, setPublicKey] = useState('');
-  const [secretKey, setSecretKey] = useState('');
-  const [secretKeyMasked, setSecretKeyMasked] = useState('');
-  const [hasSecretKey, setHasSecretKey] = useState(false);
-  const [currency, setCurrency] = useState('XOF');
-
   // Paramètres SEBPAY
   const [sebEnabled, setSebEnabled] = useState(false);
-  const [sebDisableIkeepay, setSebDisableIkeepay] = useState(true);
   const [sebPublicKey, setSebPublicKey] = useState('');
   const [sebSecretKey, setSebSecretKey] = useState('');
   const [sebSecretKeyMasked, setSebSecretKeyMasked] = useState('');
@@ -89,19 +80,30 @@ export default function AdminSettings() {
   const [sebHasWebhookSecret, setSebHasWebhookSecret] = useState(false);
   const [sebCurrency, setSebCurrency] = useState('XOF');
 
+  // Paramètres SMTP (envoi billets PDF)
+  const [smtpEnabled, setSmtpEnabled] = useState(false);
+  const [smtpHost, setSmtpHost] = useState('');
+  const [smtpPort, setSmtpPort] = useState(587);
+  const [smtpSecure, setSmtpSecure] = useState(false);
+  const [smtpUser, setSmtpUser] = useState('');
+  const [smtpPass, setSmtpPass] = useState('');
+  const [smtpPassMasked, setSmtpPassMasked] = useState('');
+  const [smtpHasPass, setSmtpHasPass] = useState(false);
+  const [smtpFromName, setSmtpFromName] = useState('Oduc Billetterie');
+  const [smtpFromEmail, setSmtpFromEmail] = useState('');
+
   const [cloudinaryActive, setCloudinaryActive] = useState(null);
 
-  const ikeepayWebhookUrl = getWebhookUrl('ikeepay');
   const sebpayWebhookUrl = getWebhookUrl('sebpay');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [siteRes, ikpRes, sebRes, healthRes] = await Promise.all([
+      const [siteRes, sebRes, smtpRes, healthRes] = await Promise.all([
         api.get('/settings/site'),
-        api.get('/settings/ikeepay'),
         api.get('/settings/sebpay'),
+        api.get('/settings/smtp').catch(() => ({ data: { data: { smtp: {} } } })),
         api.get('/health').catch(() => null),
       ]);
 
@@ -115,14 +117,6 @@ export default function AdminSettings() {
       setHours(s.hours || 'Lun – Sam : 8h – 18h');
       setContactDestination(s.contactDestination || 'email');
 
-      const cfg = ikpRes.data.data.ikeepay || {};
-      setEnabled(Boolean(cfg.enabled));
-      setPublicKey(cfg.publicKey || '');
-      setSecretKeyMasked(cfg.secretKeyMasked || '');
-      setHasSecretKey(Boolean(cfg.hasSecretKey));
-      setCurrency(cfg.currency || 'XOF');
-      setSecretKey('');
-
       const seb = sebRes.data.data.sebpay || {};
       setSebEnabled(Boolean(seb.enabled));
       setSebPublicKey(seb.publicKey || '');
@@ -133,6 +127,18 @@ export default function AdminSettings() {
       setSebCurrency(seb.currency || 'XOF');
       setSebSecretKey('');
       setSebWebhookSecret('');
+
+      const smtp = smtpRes.data.data.smtp || {};
+      setSmtpEnabled(Boolean(smtp.enabled));
+      setSmtpHost(smtp.host || '');
+      setSmtpPort(smtp.port || 587);
+      setSmtpSecure(Boolean(smtp.secure));
+      setSmtpUser(smtp.user || '');
+      setSmtpPassMasked(smtp.passMasked || '');
+      setSmtpHasPass(Boolean(smtp.hasPass));
+      setSmtpFromName(smtp.fromName || 'Oduc Billetterie');
+      setSmtpFromEmail(smtp.fromEmail || '');
+      setSmtpPass('');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -189,40 +195,6 @@ export default function AdminSettings() {
     }
   };
 
-  const handleSaveIkeepay = async (e) => {
-    e.preventDefault();
-    if (enabled && !publicKey.trim()) {
-      toast.error('Clé publique requise', 'Veuillez saisir votre clé publique Ikeepay (pk_...).');
-      return;
-    }
-
-    setSavingIkp(true);
-    try {
-      const payload = {
-        enabled,
-        publicKey: publicKey.trim(),
-        currency,
-      };
-      if (secretKey.trim()) {
-        payload.secretKey = secretKey.trim();
-      }
-
-      const res = await api.put('/settings/ikeepay', payload);
-      const cfg = res.data.data.ikeepay;
-      setEnabled(Boolean(cfg.enabled));
-      setPublicKey(cfg.publicKey || '');
-      setSecretKeyMasked(cfg.secretKeyMasked || '');
-      setHasSecretKey(Boolean(cfg.hasSecretKey));
-      setCurrency(cfg.currency || 'XOF');
-      setSecretKey('');
-      toast.success('Paramètres Ikeepay enregistrés');
-    } catch (err) {
-      toast.error('Enregistrement impossible', err.message);
-    } finally {
-      setSavingIkp(false);
-    }
-  };
-
   const handleSaveSebpay = async (e) => {
     e.preventDefault();
     if (sebEnabled && (!sebPublicKey.trim() || (!sebHasSecretKey && !sebSecretKey.trim()))) {
@@ -237,7 +209,6 @@ export default function AdminSettings() {
     try {
       const payload = {
         enabled: sebEnabled,
-        disableIkeepay: sebEnabled && sebDisableIkeepay,
         publicKey: sebPublicKey.trim(),
         currency: sebCurrency,
       };
@@ -255,17 +226,55 @@ export default function AdminSettings() {
       setSebCurrency(seb.currency || 'XOF');
       setSebSecretKey('');
       setSebWebhookSecret('');
-      if (payload.disableIkeepay) setEnabled(false);
 
-      toast.success(
-        seb.enabled && payload.disableIkeepay
-          ? 'SEBPAY activé et Ikeepay désactivé'
-          : 'Paramètres SEBPAY enregistrés'
-      );
+      toast.success('Paramètres SEBPAY enregistrés');
     } catch (err) {
       toast.error('Enregistrement impossible', err.message);
     } finally {
       setSavingSeb(false);
+    }
+  };
+
+  const handleSaveSmtp = async (e) => {
+    e.preventDefault();
+    if (smtpEnabled && (!smtpHost.trim() || !smtpUser.trim() || (!smtpHasPass && !smtpPass.trim()))) {
+      toast.error(
+        'Configuration SMTP incomplète',
+        'Renseignez le serveur SMTP, l’identifiant et le mot de passe.'
+      );
+      return;
+    }
+
+    setSavingSmtp(true);
+    try {
+      const payload = {
+        enabled: smtpEnabled,
+        host: smtpHost.trim(),
+        port: Number(smtpPort) || 587,
+        secure: smtpSecure,
+        user: smtpUser.trim(),
+        fromName: smtpFromName.trim(),
+        fromEmail: smtpFromEmail.trim(),
+      };
+      if (smtpPass.trim()) payload.pass = smtpPass.trim();
+
+      const res = await api.put('/settings/smtp', payload);
+      const smtp = res.data.data.smtp;
+      setSmtpEnabled(Boolean(smtp.enabled));
+      setSmtpHost(smtp.host || '');
+      setSmtpPort(smtp.port || 587);
+      setSmtpSecure(Boolean(smtp.secure));
+      setSmtpUser(smtp.user || '');
+      setSmtpPassMasked(smtp.passMasked || '');
+      setSmtpHasPass(Boolean(smtp.hasPass));
+      setSmtpFromName(smtp.fromName || 'Oduc Billetterie');
+      setSmtpFromEmail(smtp.fromEmail || '');
+      setSmtpPass('');
+      toast.success('Paramètres email (SMTP) enregistrés');
+    } catch (err) {
+      toast.error('Enregistrement impossible', err.message);
+    } finally {
+      setSavingSmtp(false);
     }
   };
 
@@ -285,7 +294,7 @@ export default function AdminSettings() {
       <AdminPageHeader
         icon={SettingsIcon}
         title="Paramètres du site & Paiements"
-        description="Modifiez le logo, les coordonnées de contact et activez la passerelle de paiement SEBPAY ou Ikeepay."
+        description="Modifiez le logo, les coordonnées de contact, la passerelle SEBPAY et l’envoi automatique des billets PDF par e-mail."
       />
 
       <div className="flex flex-wrap gap-2">
@@ -320,17 +329,17 @@ export default function AdminSettings() {
         </button>
         <button
           type="button"
-          onClick={() => setTab('ikeepay')}
+          onClick={() => setTab('smtp')}
           className={cn(
             'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all',
-            tab === 'ikeepay'
+            tab === 'smtp'
               ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
               : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-primary'
           )}
         >
-          <KeyRound className="h-3.5 w-3.5" />
-          Paiement Ikeepay
-          {enabled ? (
+          <Mail className="h-3.5 w-3.5" />
+          Email &amp; Billets PDF
+          {smtpEnabled ? (
             <span className="ml-1 h-2 w-2 rounded-full bg-emerald-400" title="Actif" />
           ) : null}
         </button>
@@ -536,13 +545,7 @@ export default function AdminSettings() {
                 <p className="text-xs text-muted-foreground">
                   Passerelle active :{' '}
                   <strong>
-                    {sebEnabled && enabled
-                      ? 'SEBPAY + Ikeepay'
-                      : sebEnabled
-                        ? 'SEBPAY uniquement'
-                        : enabled
-                          ? 'Ikeepay uniquement'
-                          : 'Aucune passerelle en ligne'}
+                    {sebEnabled ? 'SEBPAY (Paiement Mobile Money en ligne)' : 'Mobile Money Direct'}
                   </strong>
                 </p>
               </div>
@@ -574,15 +577,6 @@ export default function AdminSettings() {
                   checked={sebEnabled}
                   onChange={(e) => setSebEnabled(e.target.checked)}
                 />
-                {sebEnabled && enabled ? (
-                  <Checkbox
-                    id="seb-disable-ikp"
-                    label="Désactiver Ikeepay automatiquement"
-                    description="Bascule uniquement sur SEBPAY et masque Ikeepay côté clients"
-                    checked={sebDisableIkeepay}
-                    onChange={(e) => setSebDisableIkeepay(e.target.checked)}
-                  />
-                ) : null}
               </div>
 
               <div>
@@ -736,164 +730,147 @@ export default function AdminSettings() {
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-5 py-4 shadow-soft">
             <div className="flex items-center gap-3">
-              {enabled && publicKey ? (
+              {smtpEnabled && smtpHost && smtpUser && smtpHasPass ? (
                 <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               ) : (
                 <AlertCircle className="h-5 w-5 text-amber-500" />
               )}
               <div>
                 <p className="text-sm font-bold">
-                  Statut du module Ikeepay :{' '}
-                  {enabled && publicKey ? 'Actif et opérationnel' : 'Inactif ou non configuré'}
+                  Envoi automatique des billets PDF par email :{' '}
+                  {smtpEnabled && smtpHost && smtpUser && smtpHasPass
+                    ? 'Actif et opérationnel'
+                    : smtpEnabled
+                      ? 'Configuration SMTP incomplète'
+                      : 'Désactivé'}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Utilisé pour les achats de la boutique et la billetterie concert.
+                  Dès qu’un client paie son billet, le PDF est envoyé automatiquement à son adresse email.
                 </p>
               </div>
             </div>
-
-            <Badge variant={enabled && publicKey ? 'success' : 'warning'}>
-              {enabled && publicKey ? 'Activé' : 'À configurer'}
+            <Badge variant={smtpEnabled && smtpHost && smtpUser && smtpHasPass ? 'success' : 'warning'}>
+              {smtpEnabled ? 'Activé' : 'Désactivé'}
             </Badge>
           </div>
 
-          <form onSubmit={handleSaveIkeepay} className="space-y-5">
+          <form onSubmit={handleSaveSmtp} className="space-y-5">
             <FormSection
-              icon={KeyRound}
-              title="Clés API Ikeepay"
-              description="Récupérez votre clé publique (pk_...) et votre clé secrète (sk_...) depuis votre dashboard Ikeepay."
+              icon={Mail}
+              title="Serveur SMTP d’envoi des billets PDF"
+              description="Configurez votre compte SMTP (Gmail avec mot de passe d’application, Brevo, Hostinger, Resend SMTP…) ou utilisez les variables SMTP_* sur Render."
             >
               <Checkbox
-                id="ikp-enabled"
-                label="Activer le paiement Ikeepay"
-                description="Affiche et active Ikeepay Inline Checkout pour les clients (boutique et billets concert)"
-                checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
+                id="smtp-enabled"
+                label="Activer l’envoi immédiat des billets PDF par e-mail"
+                description="Joindre le billet PDF officiel dès confirmation du paiement Mobile Money"
+                checked={smtpEnabled}
+                onChange={(e) => setSmtpEnabled(e.target.checked)}
               />
 
-              <div>
-                <Label htmlFor="ikp-pk">Clé Publique (Public Key) *</Label>
-                <Input
-                  id="ikp-pk"
-                  className="mt-1.5 font-mono text-sm"
-                  placeholder="pk_live_..."
-                  value={publicKey}
-                  onChange={(e) => setPublicKey(e.target.value)}
-                />
-              </div>
-
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Label htmlFor="ikp-sk">Clé Secrète (Secret Key)</Label>
-                  {hasSecretKey ? (
-                    <Badge variant="mint" className="font-mono text-[11px]">
-                      Enregistrée : {secretKeyMasked}
-                    </Badge>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">Aucune clé enregistrée</span>
-                  )}
-                </div>
-                <div className="relative mt-1.5">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="smtp-host">Hôte SMTP *</Label>
                   <Input
-                    id="ikp-sk"
-                    type={showSecret ? 'text' : 'password'}
-                    className="pr-10 font-mono text-sm"
-                    placeholder={
-                      hasSecretKey
-                        ? 'Laisser vide pour conserver la clé actuelle'
-                        : 'sk_live_...'
-                    }
-                    value={secretKey}
-                    onChange={(e) => setSecretKey(e.target.value)}
+                    id="smtp-host"
+                    className="mt-1.5 font-mono text-sm"
+                    placeholder="smtp.gmail.com"
+                    value={smtpHost}
+                    onChange={(e) => setSmtpHost(e.target.value)}
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowSecret((v) => !v)}
-                    aria-label={showSecret ? 'Masquer' : 'Afficher'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                  >
-                    {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </button>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Utilisée côté serveur pour la vérification via{' '}
-                  <code>https://api.ikeepay.com/checkout-verify/:reference</code>. Jamais exposée au
-                  navigateur.
-                </p>
+                <div>
+                  <Label htmlFor="smtp-port">Port *</Label>
+                  <Input
+                    id="smtp-port"
+                    type="number"
+                    className="mt-1.5 font-mono text-sm"
+                    placeholder="587"
+                    value={smtpPort}
+                    onChange={(e) => setSmtpPort(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="smtp-user">Utilisateur / Email SMTP *</Label>
+                  <Input
+                    id="smtp-user"
+                    className="mt-1.5 font-mono text-sm"
+                    placeholder="billetterie@oduc.com"
+                    value={smtpUser}
+                    onChange={(e) => setSmtpUser(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="smtp-pass">Mot de passe SMTP *</Label>
+                    {smtpHasPass ? (
+                      <Badge variant="mint" className="font-mono text-[10px]">
+                        {smtpPassMasked}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <div className="relative mt-1.5">
+                    <Input
+                      id="smtp-pass"
+                      type={showSmtpPass ? 'text' : 'password'}
+                      className="pr-10 font-mono text-sm"
+                      placeholder={smtpHasPass ? 'Laisser vide pour conserver' : 'Mot de passe app'}
+                      value={smtpPass}
+                      onChange={(e) => setSmtpPass(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSmtpPass((v) => !v)}
+                      aria-label={showSmtpPass ? 'Masquer' : 'Afficher'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      {showSmtpPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="smtp-from-name">Nom d’expéditeur</Label>
+                  <Input
+                    id="smtp-from-name"
+                    className="mt-1.5"
+                    placeholder="Oduc Billetterie"
+                    value={smtpFromName}
+                    onChange={(e) => setSmtpFromName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="smtp-from-email">Email expéditeur (From)</Label>
+                  <Input
+                    id="smtp-from-email"
+                    type="email"
+                    className="mt-1.5"
+                    placeholder="no-reply@oduc.com"
+                    value={smtpFromEmail}
+                    onChange={(e) => setSmtpFromEmail(e.target.value)}
+                  />
+                </div>
               </div>
 
-              <div className="max-w-xs">
-                <Label htmlFor="ikp-currency">Devise de facturation</Label>
-                <Select
-                  id="ikp-currency"
-                  className="mt-1.5"
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                >
-                  <option value="XOF">XOF (FCFA — Afrique de l’Ouest)</option>
-                  <option value="XAF">XAF (FCFA — Afrique Centrale)</option>
-                  <option value="USD">USD ($)</option>
-                  <option value="EUR">EUR (€)</option>
-                </Select>
-              </div>
+              <Checkbox
+                id="smtp-secure"
+                label="Connexion TLS/SSL directe (port 465)"
+                description="Laissez décoché pour STARTTLS sur le port 587"
+                checked={smtpSecure}
+                onChange={(e) => setSmtpSecure(e.target.checked)}
+              />
             </FormSection>
 
             <div className="flex justify-end">
-              <Button type="submit" size="lg" disabled={savingIkp}>
-                {savingIkp ? (
+              <Button type="submit" size="lg" disabled={savingSmtp}>
+                {savingSmtp ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <Save className="h-4 w-4" />
                 )}
-                Enregistrer les clés Ikeepay
+                Enregistrer les paramètres Email
               </Button>
             </div>
           </form>
-
-          <FormSection
-            icon={Webhook}
-            title="Lien Webhook à configurer dans Ikeepay"
-            description="Copiez cette URL dans votre espace marchand Ikeepay (section Webhooks / Notification URL) pour confirmer automatiquement chaque paiement."
-          >
-            <div className="flex flex-wrap items-center gap-2">
-              <Input
-                readOnly
-                value={ikeepayWebhookUrl}
-                className="flex-1 bg-muted/50 font-mono text-xs sm:text-sm"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleCopyWebhook(ikeepayWebhookUrl, 'ikeepay')}
-              >
-                {copied === 'ikeepay' ? (
-                  <Check className="h-4 w-4 text-emerald-600" />
-                ) : (
-                  <Copy className="h-4 w-4" />
-                )}
-                {copied === 'ikeepay' ? 'Copié' : 'Copier'}
-              </Button>
-            </div>
-
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-xs text-muted-foreground">
-              <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                Fonctionnement automatique
-              </p>
-              <ul className="mt-2 list-disc space-y-1 pl-4">
-                <li>
-                  Méthode HTTP : <strong>POST</strong> (JSON avec <code>event: "payment.success"</code>
-                  , <code>ikeepay_ref</code>, <code>order_id</code>, <code>amount</code>,{' '}
-                  <code>status</code>).
-                </li>
-                <li>
-                  Dès réception ou retour du checkout inline, le serveur vérifie la transaction auprès
-                  de <code>https://api.ikeepay.com/checkout-verify/:reference</code> avant de marquer
-                  la commande ou le billet comme <strong>Payé</strong>.
-                </li>
-              </ul>
-            </div>
-          </FormSection>
         </div>
       )}
     </div>

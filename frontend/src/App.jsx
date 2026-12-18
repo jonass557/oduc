@@ -11,6 +11,7 @@ import ServiceDetailPage from '@/pages/ServiceDetail';
 import ShopPage from '@/pages/Shop';
 import ProductDetailPage from '@/pages/ProductDetail';
 import TicketsPage from '@/pages/Tickets';
+import TicketDetailPage from '@/pages/TicketDetail';
 import CartPage from '@/pages/Cart';
 import CheckoutPage from '@/pages/Checkout';
 import SebpayReturnPage from '@/pages/SebpayReturn';
@@ -56,6 +57,7 @@ export default function App() {
                   <Route path="/shop" element={<Navigate to="/boutique" replace />} />
                   <Route path="/boutique/:slug" element={<ProductDetailPage />} />
                   <Route path="/billetterie" element={<TicketsPage />} />
+                  <Route path="/billetterie/:id" element={<TicketDetailPage />} />
                   <Route path="/billets" element={<Navigate to="/billetterie" replace />} />
                   <Route path="/tickets" element={<Navigate to="/billetterie" replace />} />
                 <Route path="/panier" element={<CartPage />} />

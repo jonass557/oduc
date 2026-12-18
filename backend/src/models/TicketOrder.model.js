@@ -21,6 +21,7 @@ const ticketOrderSchema = new mongoose.Schema(
       venue: { type: String, default: '' },
       price: { type: Number, required: true, min: 0 },
       image: { type: String, default: '' },
+      pdfUrl: { type: String, default: '' },
     },
     user: {
       type: mongoose.Schema.Types.ObjectId,
@@ -91,6 +92,18 @@ const ticketOrderSchema = new mongoose.Schema(
       type: String,
       enum: ['pending', 'paid', 'failed', 'cancelled'],
       default: 'paid',
+    },
+    emailSent: {
+      type: Boolean,
+      default: false,
+    },
+    emailSentAt: {
+      type: Date,
+      default: null,
+    },
+    emailError: {
+      type: String,
+      default: '',
     },
   },
   { timestamps: true }

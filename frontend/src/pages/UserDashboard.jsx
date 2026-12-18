@@ -16,15 +16,18 @@ import {
   ExternalLink,
   CreditCard,
   LayoutDashboard,
+  Download,
+  ShoppingCart,
+  ShoppingBag as ShoppingBagIcon,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
+import { useCart } from '@/contexts/CartContext';
+import { downloadTicketPdf } from '@/lib/downloadTicketPdf';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import Reveal from '@/components/Reveal';
-import TicketPurchaseModal from '@/components/TicketPurchaseModal';
-import IkeepayCheckoutOverlay from '@/components/IkeepayCheckoutOverlay';
 import { useToast } from '@/components/ui/toast';
 import { assetUrl } from '@/lib/assetUrl';
 import {
@@ -41,6 +44,7 @@ const OPERATOR_LABELS = Object.fromEntries(MOBILE_MONEY_OPERATORS.map((o) => [o.
 
 export default function UserDashboard() {
   const { user, logout, isAdmin } = useAuth();
+  const { addTicket } = useCart();
   const navigate = useNavigate();
   const toast = useToast();
 
@@ -52,12 +56,9 @@ export default function UserDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [selectedTicket, setSelectedTicket] = useState(null);
-  const [ikeepayConfig, setIkeepayConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF' });
   const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
-  const [payingOrder, setPayingOrder] = useState(null);
   const [payingSebpayId, setPayingSebpayId] = useState(null);
-  const [ikeepayOpen, setIkeepayOpen] = useState(false);
+  const [downloadingPdfId, setDownloadingPdfId] = useState('');
 
   const load = useCallback(async (silent = false) => {
     if (silent) setRefreshing(true);
@@ -69,13 +70,12 @@ export default function UserDashboard() {
         api.get('/tickets'),
         api.get('/tickets/orders/mine'),
         api.get('/orders/mine'),
-        api.get('/payments/config').catch(() => ({ data: { data: { ikeepay: {}, sebpay: {} } } })),
+        api.get('/payments/config').catch(() => ({ data: { data: { sebpay: {} } } })),
       ]);
       setBanners(bannersRes.data.data.banners || []);
       setTickets(ticketsRes.data.data.tickets || []);
       setTicketOrders(myTicketsRes.data.data.ticketOrders || []);
       setOrders(myOrdersRes.data.data.orders || []);
-      setIkeepayConfig(payRes.data.data?.ikeepay || {});
       setSebpayConfig(payRes.data.data?.sebpay || {});
     } catch (err) {
       setError(err.message);
@@ -353,17 +353,41 @@ export default function UserDashboard() {
                         </div>
                       )}
 
-                      <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/70 pt-4">
-                        <span className="text-xl font-black text-primary">
-                          {formatPrice(ticket.price)}
-                        </span>
-                        <Button
-                          disabled={soldOut}
-                          onClick={() => setSelectedTicket(ticket)}
-                        >
-                          <Smartphone className="h-4 w-4" />
-                          {soldOut ? 'Épuisé' : 'Payer Mobile Money'}
-                        </Button>
+                      <div className="mt-auto border-t border-border/70 pt-4">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-xs text-muted-foreground">Prix</span>
+                          <span className="text-xl font-black text-primary">
+                            {formatPrice(ticket.price)}
+                          </span>
+                        </div>
+                        <div className="mt-3 grid grid-cols-2 gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={soldOut}
+                            onClick={() => addTicket(ticket, 1)}
+                            className="w-full px-2 text-xs"
+                          >
+                            <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
+                            Panier
+                          </Button>
+                          <Button
+                            asChild={!soldOut}
+                            size="sm"
+                            disabled={soldOut}
+                            className="w-full px-2 text-xs"
+                          >
+                            {soldOut ? (
+                              <span>Épuisé</span>
+                            ) : (
+                              <Link to={`/billetterie/${ticket.slug || ticket._id}`}>
+                                <ShoppingBagIcon className="h-3.5 w-3.5 shrink-0" />
+                                Acheter
+                              </Link>
+                            )}
+                          </Button>
+                        </div>
                       </div>
                     </div>
                   </Reveal>
@@ -450,8 +474,33 @@ export default function UserDashboard() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
-                      <span>Réf : {item.sebpayTransactionId || item.ikeepayRef || item.paymentReference || 'En attente'}</span>
+                      <span>Réf : {item.sebpayTransactionId || item.paymentReference || 'En attente'}</span>
                       <div className="flex items-center gap-2">
+                        {item.paymentStatus === 'paid' ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={downloadingPdfId === item._id}
+                            onClick={async () => {
+                              setDownloadingPdfId(item._id);
+                              try {
+                                await downloadTicketPdf(item._id, item.ticketCode);
+                                toast.success('Téléchargement démarré', `billet-${item.ticketCode}.pdf`);
+                              } catch (err) {
+                                toast.error('Téléchargement impossible', err.message);
+                              } finally {
+                                setDownloadingPdfId('');
+                              }
+                            }}
+                          >
+                            {downloadingPdfId === item._id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Download className="h-3.5 w-3.5" />
+                            )}
+                            Télécharger PDF
+                          </Button>
+                        ) : null}
                         {item.paymentStatus === 'pending' &&
                         item.paymentMethod === 'sebpay' &&
                         sebpayConfig.enabled &&
@@ -467,20 +516,6 @@ export default function UserDashboard() {
                               <Smartphone className="h-3.5 w-3.5" />
                             )}
                             Payer via SEBPAY
-                          </Button>
-                        ) : null}
-                        {item.paymentStatus === 'pending' &&
-                        item.paymentMethod === 'ikeepay' &&
-                        ikeepayConfig.enabled &&
-                        ikeepayConfig.publicKey ? (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              setPayingOrder({ orderId: item.ticketCode, amount: item.total });
-                              setIkeepayOpen(true);
-                            }}
-                          >
-                            <Smartphone className="h-3.5 w-3.5" /> Payer via Ikeepay
                           </Button>
                         ) : null}
                         <span>{formatDateTime(item.createdAt)}</span>
@@ -564,45 +599,6 @@ export default function UserDashboard() {
         </div>
       )}
 
-      <TicketPurchaseModal
-        ticket={selectedTicket}
-        onClose={() => setSelectedTicket(null)}
-        onSuccess={(order, remainingQuantity) => {
-          setTickets((prev) =>
-            prev.map((t) =>
-              t._id === selectedTicket?._id && typeof remainingQuantity === 'number'
-                ? { ...t, quantity: remainingQuantity, soldCount: (t.soldCount || 0) + order.quantity }
-                : t
-            )
-          );
-          setTicketOrders((prev) => [order, ...prev]);
-        }}
-      />
-
-      {payingOrder ? (
-        <IkeepayCheckoutOverlay
-          open={ikeepayOpen}
-          publicKey={ikeepayConfig.publicKey}
-          amount={payingOrder.amount}
-          currency={ikeepayConfig.currency || 'XOF'}
-          orderId={payingOrder.orderId}
-          onSuccess={() => {
-            setIkeepayOpen(false);
-            setPayingOrder(null);
-            toast.success('Paiement confirmé !', payingOrder.orderId);
-            load(true);
-          }}
-          onClose={() => {
-            setIkeepayOpen(false);
-            setPayingOrder(null);
-          }}
-          onError={(err) => {
-            setIkeepayOpen(false);
-            setPayingOrder(null);
-            toast.error('Vérification échouée', err.message);
-          }}
-        />
-      ) : null}
     </div>
   );
 }

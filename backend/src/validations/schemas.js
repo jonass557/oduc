@@ -83,6 +83,7 @@ export const orderSchema = z.object({
   items: z.array(orderItemSchema).min(1, 'Le panier est vide'),
   shippingFee: z.number().min(0).optional().default(0),
   paymentMethod: z.enum(['ikeepay', 'sebpay', 'mobile_money', 'cash_on_delivery']),
+  mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'sebpay', 'ikeepay', '']).optional().default(''),
   mtnPhone: z.string().optional().default(''),
 });
 
@@ -130,6 +131,8 @@ export const ticketSchema = z.object({
   quantity: z.number().int().min(0, 'La quantité ne peut pas être négative').optional().default(100),
   description: z.string().max(2000).optional().default(''),
   image: z.string().optional().default(''),
+  pdfUrl: z.string().max(1000).optional().default(''),
+  pdfName: z.string().max(255).optional().default(''),
   isPublished: z.boolean().optional().default(false),
 });
 
@@ -194,6 +197,17 @@ export const sebpaySessionSchema = z.object({
 export const sebpayVerifySchema = z.object({
   checkoutSessionId: z.string().max(150).optional().default(''),
   orderId: z.string().max(100).optional().default(''),
+});
+
+export const smtpSettingsSchema = z.object({
+  enabled: z.boolean().optional(),
+  host: z.string().max(250).optional().default(''),
+  port: z.coerce.number().int().min(1).max(65535).optional().default(587),
+  secure: z.boolean().optional().default(false),
+  user: z.string().max(250).optional().default(''),
+  pass: z.string().max(250).optional().default(''),
+  fromName: z.string().max(120).optional().default('Oduc Billetterie'),
+  fromEmail: z.string().max(200).optional().default(''),
 });
 
 export const siteSettingsSchema = z.object({

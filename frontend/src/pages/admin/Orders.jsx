@@ -97,7 +97,7 @@ export default function AdminOrders() {
     return orders.filter(
       (o) =>
         o.orderNumber.toLowerCase().includes(q) ||
-        (o.ikeepayRef || '').toLowerCase().includes(q) ||
+        (o.sebpayTransactionId || o.sebpaySessionId || '').toLowerCase().includes(q) ||
         o.customer.fullName.toLowerCase().includes(q) ||
         (o.customer.email || '').toLowerCase().includes(q) ||
         (o.customer.phone || '').includes(q)
@@ -261,11 +261,6 @@ export default function AdminOrders() {
                       {order.sebpayTransactionId || order.sebpaySessionId ? (
                         <p className="font-mono text-xs text-muted-foreground">
                           Réf SEBPAY : {order.sebpayTransactionId || order.sebpaySessionId}
-                        </p>
-                      ) : null}
-                      {order.ikeepayRef ? (
-                        <p className="font-mono text-xs text-muted-foreground">
-                          Réf Ikeepay : {order.ikeepayRef}
                         </p>
                       ) : null}
                       {order.user ? (

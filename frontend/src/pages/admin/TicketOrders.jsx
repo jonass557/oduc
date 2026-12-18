@@ -80,7 +80,7 @@ export default function AdminTicketOrders() {
     return orders.filter(
       (o) =>
         (o.ticketCode || '').toLowerCase().includes(q) ||
-        (o.ikeepayRef || '').toLowerCase().includes(q) ||
+        (o.sebpayTransactionId || o.sebpaySessionId || '').toLowerCase().includes(q) ||
         (o.paymentReference || '').toLowerCase().includes(q) ||
         (o.buyer?.fullName || '').toLowerCase().includes(q) ||
         (o.buyer?.email || '').toLowerCase().includes(q) ||
@@ -133,7 +133,7 @@ export default function AdminTicketOrders() {
       <AdminPageHeader
         icon={TicketIcon}
         title="Gestion des ordres — Billets"
-        description="Consultez toutes les informations des utilisateurs ayant payé leurs billets (Ikeepay / Mobile Money)."
+        description="Consultez toutes les informations des utilisateurs ayant payé leurs billets (SEBPAY / Mobile Money)."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">
@@ -204,7 +204,7 @@ export default function AdminTicketOrders() {
         <div className="relative w-full max-w-md">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Code billet, nom, email, tél, réf Ikeepay…"
+            placeholder="Code billet, nom, email, tél, référence…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="pl-10 pr-10"
@@ -321,8 +321,6 @@ export default function AdminTicketOrders() {
                       <strong>
                         {order.paymentMethod === 'sebpay'
                           ? 'SEBPAY'
-                          : order.paymentMethod === 'ikeepay'
-                          ? 'Ikeepay'
                           : OPERATOR_LABELS[order.mobileMoneyOperator] || order.mobileMoneyOperator}
                       </strong>
                       {order.mobileMoneyPhone ? ` (${order.mobileMoneyPhone})` : ''}
@@ -346,7 +344,6 @@ export default function AdminTicketOrders() {
                         Réf :{' '}
                         {order.sebpayTransactionId ||
                           order.sebpaySessionId ||
-                          order.ikeepayRef ||
                           order.paymentReference ||
                           'En attente'}
                       </p>
@@ -475,8 +472,6 @@ export default function AdminTicketOrders() {
                     <strong>Méthode :</strong>{' '}
                     {selectedOrder.paymentMethod === 'sebpay'
                       ? 'SEBPAY'
-                      : selectedOrder.paymentMethod === 'ikeepay'
-                      ? 'Ikeepay'
                       : 'Mobile Money'}
                   </p>
                   <p>
@@ -493,7 +488,6 @@ export default function AdminTicketOrders() {
                     <span className="font-mono">
                       {selectedOrder.sebpayTransactionId ||
                         selectedOrder.sebpaySessionId ||
-                        selectedOrder.ikeepayRef ||
                         selectedOrder.paymentReference ||
                         '—'}
                     </span>

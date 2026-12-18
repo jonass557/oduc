@@ -1,15 +1,14 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { ShoppingCart, Trash2, ArrowRight, ArrowLeft, Store, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
+import { ShoppingCart, Trash2, ArrowRight, ArrowLeft, Store, Ticket as TicketIcon, Minus, Plus, ShieldCheck, Truck } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
-import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import Reveal from '@/components/Reveal';
 import { formatPrice } from '@/lib/utils';
 import { assetUrl } from '@/lib/assetUrl';
 
 export default function CartPage() {
-  const { items, count, subtotal, updateQuantity, removeItem, clearCart } = useCart();
-  const { isAuthenticated } = useAuth();
+  const { items, count, subtotal, hasTickets, updateQuantity, removeItem, clearCart } = useCart();
   const navigate = useNavigate();
 
   if (items.length === 0) {
@@ -57,75 +56,101 @@ export default function CartPage() {
 
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
-          {items.map((item, index) => (
-            <Reveal
-              key={item.product}
-              delay={index * 60}
-              className="card-lift flex gap-4 rounded-2xl border border-border/70 bg-card p-4 shadow-soft hover:border-primary/40"
-            >
-              <Link to={`/boutique/${item.slug}`} className="shrink-0">
-                <div className="grid h-24 w-24 overflow-hidden rounded-xl bg-muted">
-                  {item.image ? (
-                    <img src={assetUrl(item.image)} alt={item.name} className="h-full w-full object-cover" />
-                  ) : (
-                    <div className="grid place-items-center">
-                      <Store className="h-7 w-7 text-primary" />
+          {items.map((item, index) => {
+            const isTicket = item.type === 'ticket';
+            const detailPath = isTicket
+              ? `/billetterie/${item.slug || item.ticket}`
+              : `/boutique/${item.slug}`;
+            return (
+              <Reveal
+                key={item.key || item.product || item.ticket}
+                delay={index * 60}
+                className="card-lift flex gap-4 rounded-2xl border border-border/70 bg-card p-4 shadow-soft hover:border-primary/40"
+              >
+                <Link to={detailPath} className="shrink-0">
+                  <div className="grid h-24 w-24 overflow-hidden rounded-xl bg-muted">
+                    {item.image ? (
+                      <img src={assetUrl(item.image)} alt={item.name} className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="grid place-items-center">
+                        {isTicket ? (
+                          <TicketIcon className="h-7 w-7 text-primary" />
+                        ) : (
+                          <Store className="h-7 w-7 text-primary" />
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+
+                <div className="flex flex-1 flex-col justify-between">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isTicket ? (
+                          <Badge variant="mint" className="text-[10px]">
+                            Billet Concert {item.tier ? `· ${item.tier}` : ''}
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <Link
+                        to={detailPath}
+                        className="font-bold transition-colors hover:text-primary"
+                      >
+                        {item.name}
+                      </Link>
+                      {isTicket && item.concertTitle ? (
+                        <p className="text-xs text-muted-foreground">{item.concertTitle}</p>
+                      ) : null}
+                      <p className="mt-1 text-sm font-semibold text-primary">{formatPrice(item.price)}</p>
                     </div>
-                  )}
-                </div>
-              </Link>
-
-              <div className="flex flex-1 flex-col justify-between">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <Link
-                      to={`/boutique/${item.slug}`}
-                      className="font-bold transition-colors hover:text-primary"
-                    >
-                      {item.name}
-                    </Link>
-                    <p className="mt-1 text-sm font-semibold text-primary">{formatPrice(item.price)}</p>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => removeItem(item.product)}
-                    aria-label="Retirer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-
-                <div className="mt-3 flex items-center gap-2">
-                  <div className="flex items-center rounded-lg border border-border">
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8 rounded-r-none"
-                      onClick={() => updateQuantity(item.product, item.quantity - 1)}
-                      aria-label="Diminuer"
+                      className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => removeItem(item.key || item.product)}
+                      aria-label="Retirer"
                     >
-                      <Minus className="h-3.5 w-3.5" />
-                    </Button>
-                    <span className="w-9 text-center text-sm font-bold">{item.quantity}</span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 rounded-l-none"
-                      onClick={() => updateQuantity(item.product, item.quantity + 1)}
-                      aria-label="Augmenter"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
-                  <span className="ml-auto font-extrabold text-primary">
-                    {formatPrice(item.price * item.quantity)}
-                  </span>
+
+                  <div className="mt-3 flex items-center gap-2">
+                    <div className="flex items-center rounded-lg border border-border">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-r-none"
+                        onClick={() => updateQuantity(item.key || item.product, item.quantity - 1)}
+                        aria-label="Diminuer"
+                      >
+                        <Minus className="h-3.5 w-3.5" />
+                      </Button>
+                      <span className="w-9 text-center text-sm font-bold">{item.quantity}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-l-none"
+                        onClick={() => updateQuantity(item.key || item.product, item.quantity + 1)}
+                        aria-label="Augmenter"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    <span className="ml-auto font-extrabold text-primary">
+                      {formatPrice(item.price * item.quantity)}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            </Reveal>
-          ))}
+              </Reveal>
+            );
+          })}
+
+          {hasTickets ? (
+            <div className="rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-primary">
+              Information billetterie : les billets de concert inclus dans votre panier se règlent uniquement par Mobile Money et sont disponibles immédiatement en PDF après paiement.
+            </div>
+          ) : null}
         </div>
 
         <div className="lg:col-span-1">

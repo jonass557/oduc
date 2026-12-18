@@ -319,6 +319,12 @@ export default function AdminTickets() {
 
                   <Badge className="absolute left-3 top-3">{ticket.tier || 'Standard'}</Badge>
 
+                  {ticket.pdfUrl ? (
+                    <Badge variant="mint" className="absolute bottom-3 left-3 shadow-sm">
+                      PDF joint
+                    </Badge>
+                  ) : null}
+
                   <Badge
                     variant={ticket.isPublished ? 'success' : 'secondary'}
                     className="absolute right-3 top-3"
@@ -451,7 +457,7 @@ export default function AdminTickets() {
                     <strong>{order.mobileMoneyPhone}</strong>
                   </p>
                   <p className="text-[11px] text-muted-foreground">
-                    Réf : {order.ikeepayRef || order.paymentReference || 'En attente'} · {formatDateTime(order.createdAt)}
+                    Réf : {order.sebpayTransactionId || order.paymentReference || 'En attente'} · {formatDateTime(order.createdAt)}
                   </p>
                 </div>
 

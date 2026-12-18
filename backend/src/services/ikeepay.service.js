@@ -1,6 +1,7 @@
 import Setting from '../models/Setting.model.js';
 import Order from '../models/Order.model.js';
 import TicketOrder from '../models/TicketOrder.model.js';
+import { sendTicketPurchaseEmail } from './email.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
 const IKEEPAY_API_BASE = 'https://api.ikeepay.com';
@@ -102,6 +103,9 @@ export const applyIkeepayVerification = async ({ orderId, ikeepayRef = '', verif
       record.status = 'confirmed';
     }
     await record.save();
+    if (type === 'ticket') {
+      await sendTicketPurchaseEmail(record);
+    }
     return { type, record, paid: true, status: 'completed', ikeepayRef: ref };
   }
 

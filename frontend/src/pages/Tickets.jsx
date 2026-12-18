@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Ticket as TicketIcon,
   Search,
   Calendar,
   MapPin,
-  Smartphone,
+  ShoppingCart,
+  ShoppingBag,
   Loader2,
   X,
 } from 'lucide-react';
@@ -16,18 +18,18 @@ import { Skeleton } from '@/components/ui/skeleton';
 import PageHero from '@/components/PageHero';
 import Reveal from '@/components/Reveal';
 import BannerCarousel from '@/components/BannerCarousel';
-import TicketPurchaseModal from '@/components/TicketPurchaseModal';
+import { useCart } from '@/contexts/CartContext';
 import { assetUrl } from '@/lib/assetUrl';
 import { cn, formatPrice } from '@/lib/utils';
 
 export default function TicketsPage() {
+  const { addTicket } = useCart();
   const [banners, setBanners] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [query, setQuery] = useState('');
   const [tierFilter, setTierFilter] = useState('all');
-  const [selectedTicket, setSelectedTicket] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -164,13 +166,14 @@ export default function TicketsPage() {
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((ticket, index) => {
               const soldOut = ticket.quantity <= 0;
+              const detailUrl = `/billetterie/${ticket.slug || ticket._id}`;
               return (
                 <Reveal
                   key={ticket._id}
                   delay={(index % 3) * 80}
                   className="card-lift group flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft hover:border-primary/40"
                 >
-                  <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+                  <Link to={detailUrl} className="relative aspect-[16/10] block overflow-hidden bg-muted">
                     {ticket.image ? (
                       <img
                         src={assetUrl(ticket.image)}
@@ -191,7 +194,7 @@ export default function TicketsPage() {
                     >
                       {soldOut ? 'Épuisé' : `${ticket.quantity} places`}
                     </Badge>
-                  </div>
+                  </Link>
 
                   <div className="flex flex-1 flex-col p-5">
                     {ticket.concertTitle ? (
@@ -199,7 +202,11 @@ export default function TicketsPage() {
                         {ticket.concertTitle}
                       </p>
                     ) : null}
-                    <h2 className="mt-1 text-lg font-extrabold">{ticket.title}</h2>
+                    <Link to={detailUrl} className="mt-1 block">
+                      <h2 className="text-lg font-extrabold transition-colors group-hover:text-primary">
+                        {ticket.title}
+                      </h2>
+                    </Link>
                     {ticket.description ? (
                       <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">
                         {ticket.description}
@@ -223,19 +230,43 @@ export default function TicketsPage() {
                       </div>
                     )}
 
-                    <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/70 pt-4">
-                      <div>
-                        <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                    <div className="mt-auto border-t border-border/70 pt-4">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">
                           Prix du billet
-                        </p>
-                        <p className="text-xl font-black text-primary">
+                        </span>
+                        <span className="text-xl font-black text-primary">
                           {formatPrice(ticket.price)}
-                        </p>
+                        </span>
                       </div>
-                      <Button disabled={soldOut} onClick={() => setSelectedTicket(ticket)}>
-                        <Smartphone className="h-4 w-4" />
-                        {soldOut ? 'Complet' : 'Acheter'}
-                      </Button>
+                      <div className="mt-3 grid grid-cols-2 gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={soldOut}
+                          onClick={() => addTicket(ticket, 1)}
+                          className="w-full px-2 text-xs"
+                        >
+                          <ShoppingCart className="h-3.5 w-3.5 shrink-0" />
+                          Ajouter au panier
+                        </Button>
+                        <Button
+                          asChild={!soldOut}
+                          size="sm"
+                          disabled={soldOut}
+                          className="w-full px-2 text-xs"
+                        >
+                          {soldOut ? (
+                            <span>Complet</span>
+                          ) : (
+                            <Link to={detailUrl}>
+                              <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                              Acheter
+                            </Link>
+                          )}
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 </Reveal>
@@ -244,20 +275,6 @@ export default function TicketsPage() {
           </div>
         )}
       </section>
-
-      <TicketPurchaseModal
-        ticket={selectedTicket}
-        onClose={() => setSelectedTicket(null)}
-        onSuccess={(_order, remainingQuantity) => {
-          setTickets((prev) =>
-            prev.map((t) =>
-              t._id === selectedTicket?._id && typeof remainingQuantity === 'number'
-                ? { ...t, quantity: remainingQuantity }
-                : t
-            )
-          );
-        }}
-      />
     </div>
   );
 }

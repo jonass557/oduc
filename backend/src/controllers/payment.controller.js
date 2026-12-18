@@ -14,6 +14,7 @@ import {
   retrieveSebpaySession,
   verifySebpayWebhookSignature,
 } from '../services/sebpay.service.js';
+import { getSmtpConfig } from '../services/email.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -313,4 +314,50 @@ export const handleSebpayWebhook = asyncHandler(async (req, res) => {
 
   const result = await applySebpaySessionResult({ sale, session, eventId });
   ok(res, { received: true, ...result }, 'Webhook SEBPAY traité');
+});
+
+/* -------------------------------------------------------------------------- *
+ *  SMTP / Envoi des billets PDF par Email (Admin)
+ * -------------------------------------------------------------------------- */
+
+const formatAdminSmtp = (cfg) => ({
+  enabled: cfg.enabled,
+  host: cfg.host,
+  port: cfg.port,
+  secure: cfg.secure,
+  user: cfg.user,
+  hasPass: Boolean(cfg.pass),
+  passMasked: maskSecret(cfg.pass),
+  fromName: cfg.fromName,
+  fromEmail: cfg.fromEmail,
+  configured: cfg.configured,
+});
+
+export const getAdminSmtpSettings = asyncHandler(async (_req, res) => {
+  const cfg = await getSmtpConfig();
+  ok(res, { smtp: formatAdminSmtp(cfg) });
+});
+
+export const updateAdminSmtpSettings = asyncHandler(async (req, res) => {
+  const { enabled, host, port, secure, user, pass, fromName, fromEmail } = req.body;
+
+  let doc = await Setting.findOne({ key: 'global' });
+  if (!doc) {
+    doc = new Setting({ key: 'global', ikeepay: {}, sebpay: {}, smtp: {} });
+  }
+  if (!doc.smtp) doc.smtp = {};
+
+  if (typeof enabled === 'boolean') doc.smtp.enabled = enabled;
+  if (typeof host === 'string') doc.smtp.host = host.trim();
+  if (port !== undefined) doc.smtp.port = Number(port) || 587;
+  if (typeof secure === 'boolean') doc.smtp.secure = secure;
+  if (typeof user === 'string') doc.smtp.user = user.trim();
+  if (typeof pass === 'string' && pass.trim()) doc.smtp.pass = pass.trim();
+  if (typeof fromName === 'string') doc.smtp.fromName = fromName.trim();
+  if (typeof fromEmail === 'string') doc.smtp.fromEmail = fromEmail.trim().toLowerCase();
+
+  await doc.save();
+
+  const cfg = await getSmtpConfig();
+  ok(res, { smtp: formatAdminSmtp(cfg) }, 'Paramètres email (SMTP) enregistrés');
 });

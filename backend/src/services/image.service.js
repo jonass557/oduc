@@ -43,12 +43,18 @@ export const uploadsDir = () => path.join(__dirname, '../../uploads');
 export const uploadBufferToCloudinary = (
   buffer,
   folder = getCloudinaryFolder(),
-  _mimetype = 'image',
+  mimetype = 'image',
   allowedFormats = ['jpg', 'png', 'webp', 'gif']
 ) =>
   new Promise((resolve, reject) => {
-    const options = { folder, resource_type: 'auto' };
-    if (Array.isArray(allowedFormats) && allowedFormats.length > 0) {
+    const isPdf = mimetype === 'application/pdf';
+    const options = {
+      folder,
+      resource_type: isPdf ? 'raw' : 'auto',
+    };
+    if (isPdf) {
+      options.public_id = `doc-${Date.now()}-${Math.round(Math.random() * 1e6)}.pdf`;
+    } else if (Array.isArray(allowedFormats) && allowedFormats.length > 0) {
       options.allowed_formats = allowedFormats;
     }
     const stream = cloudinary.uploader.upload_stream(

@@ -34,6 +34,16 @@ const settingSchema = new mongoose.Schema(
       webhookSecret: { type: String, trim: true, default: '' },
       currency: { type: String, trim: true, uppercase: true, default: 'XOF' },
     },
+    smtp: {
+      enabled: { type: Boolean, default: false },
+      host: { type: String, trim: true, default: '' },
+      port: { type: Number, default: 587 },
+      secure: { type: Boolean, default: false },
+      user: { type: String, trim: true, default: '' },
+      pass: { type: String, trim: true, default: '' },
+      fromName: { type: String, trim: true, default: 'Oduc Billetterie' },
+      fromEmail: { type: String, trim: true, lowercase: true, default: '' },
+    },
     seedMeta: {
       initialSeeded: { type: Boolean, default: false },
       concertSeeded: { type: Boolean, default: false },

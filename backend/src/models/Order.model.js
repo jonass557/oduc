@@ -56,6 +56,11 @@ const orderSchema = new mongoose.Schema(
       default: 'pending',
     },
     mtnPhone: { type: String, trim: true, default: '' },
+    mobileMoneyOperator: {
+      type: String,
+      enum: ['mtn', 'orange', 'moov', 'wave', 'sebpay', 'ikeepay', ''],
+      default: '',
+    },
     ikeepayRef: { type: String, trim: true, default: '' },
     sebpaySessionId: { type: String, trim: true, default: '' },
     sebpayTransactionId: { type: String, trim: true, default: '' },
