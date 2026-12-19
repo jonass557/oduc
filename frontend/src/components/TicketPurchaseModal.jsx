@@ -15,6 +15,7 @@ import {
   Clock,
   Download,
   Mail,
+  Globe,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,67 +25,85 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthRequiredModal from '@/components/AuthRequiredModal';
+import MobilePaymentOverlay from '@/components/MobilePaymentOverlay';
 import { downloadTicketPdf } from '@/lib/downloadTicketPdf';
 import { assetUrl } from '@/lib/assetUrl';
-import { cn, formatPrice, MOBILE_MONEY_OPERATORS } from '@/lib/utils';
-
-const DIRECT_OPERATORS = MOBILE_MONEY_OPERATORS.filter((op) =>
-  ['mtn', 'orange', 'moov', 'wave'].includes(op.id)
-);
+import { cn, formatPrice } from '@/lib/utils';
 
 export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
   const { user, isAuthenticated } = useAuth();
   const toast = useToast();
 
   const [quantity, setQuantity] = useState(1);
-  const [operator, setOperator] = useState('mtn');
-  const [mobileMoneyPhone, setMobileMoneyPhone] = useState(user?.phone || '');
+  const [phone, setPhone] = useState(user?.phone || '');
   const [fullName, setFullName] = useState(
     user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : ''
   );
   const [email, setEmail] = useState(user?.email || '');
   const [submitting, setSubmitting] = useState(false);
+  const [configLoading, setConfigLoading] = useState(true);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [error, setError] = useState('');
+  const [pendingTicketOrder, setPendingTicketOrder] = useState(null);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [purchased, setPurchased] = useState(null);
 
-  const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
-  const [selectedGateway, setSelectedGateway] = useState('mobile_money');
+  const [inlineConfig, setInlineConfig] = useState({
+    enabled: false,
+    publicKey: '',
+    currency: 'XOF',
+    checkoutEndpoint: '',
+  });
+  const [sebpayConfig, setSebpayConfig] = useState({
+    enabled: false,
+    configured: false,
+    currency: 'XOF',
+  });
+  const [selectedGateway, setSelectedGateway] = useState('online');
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
   useEffect(() => {
+    setConfigLoading(true);
     api
       .get('/payments/config')
       .then((res) => {
+        const inline = res.data.data?.inlineGateway || {};
         const seb = res.data.data?.sebpay || {};
+        setInlineConfig(inline);
         setSebpayConfig(seb);
-        setSelectedGateway(seb.enabled && seb.configured ? 'sebpay' : 'mobile_money');
+        if (seb.enabled && seb.configured) setSelectedGateway('sebpay');
+        else setSelectedGateway('online');
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setConfigLoading(false));
   }, []);
 
   useEffect(() => {
     if (!ticket) return;
     setQuantity(1);
-    setOperator('mtn');
-    setMobileMoneyPhone(user?.phone || '');
+    setPhone(user?.phone || '');
     setFullName(user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() : '');
     setEmail(user?.email || '');
     setError('');
     setPurchased(null);
+    setPendingTicketOrder(null);
+    setPaymentModalOpen(false);
   }, [ticket, user]);
 
   useEffect(() => {
     if (!ticket) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape' && !paymentModalOpen) onClose?.();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [ticket, onClose]);
+  }, [ticket, paymentModalOpen, onClose]);
 
   if (!ticket) return null;
 
+  const inlineActive = Boolean(
+    inlineConfig.enabled && inlineConfig.publicKey && inlineConfig.checkoutEndpoint
+  );
   const sebpayActive = Boolean(sebpayConfig.enabled && sebpayConfig.configured);
   const useSebpay = selectedGateway === 'sebpay' && sebpayActive;
   const maxQty = Math.max(1, Math.min(20, ticket.quantity || 1));
@@ -95,15 +114,21 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
       fullName.trim() ||
       (authUser ? `${authUser.firstName || ''} ${authUser.lastName || ''}`.trim() : '');
     const buyerEmail = email.trim() || authUser?.email || '';
-    const buyerPhone = mobileMoneyPhone.trim() || authUser?.phone || '';
+    const buyerPhone = phone.trim() || authUser?.phone || '';
+
+    if (!sebpayActive && !inlineActive) {
+      setError('Aucune passerelle de paiement Mobile Money n’est activée.');
+      return;
+    }
 
     setSubmitting(true);
     setError('');
     try {
+      const activeMethod = useSebpay ? 'sebpay' : 'online';
       const res = await api.post(`/tickets/${ticket._id}/purchase`, {
         quantity,
-        paymentMethod: useSebpay ? 'sebpay' : 'mobile_money',
-        mobileMoneyOperator: operator,
+        paymentMethod: activeMethod,
+        mobileMoneyOperator: activeMethod,
         mobileMoneyPhone: buyerPhone,
         buyer: {
           fullName: buyerName,
@@ -119,19 +144,16 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
           origin: window.location.origin,
         });
         const checkoutUrl = sessRes.data.data?.checkoutUrl;
-        if (!checkoutUrl) {
-          throw new Error('URL de paiement SEBPAY introuvable.');
-        }
+        if (!checkoutUrl) throw new Error('URL de paiement SEBPAY introuvable.');
         window.location.href = checkoutUrl;
         return;
       }
 
-      setPurchased(ticketOrder);
-      toast.success('Ticket acheté !', `Code : ${ticketOrder.ticketCode}`);
-      onSuccess?.(ticketOrder, remainingQuantity);
+      setPendingTicketOrder({ ticketOrder, remainingQuantity });
+      setPaymentModalOpen(true);
     } catch (err) {
       setError(err.message);
-      toast.error('Achat impossible', err.message);
+      toast.error('Paiement impossible', err.message);
     } finally {
       setSubmitting(false);
     }
@@ -149,8 +171,8 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
       setError('Veuillez saisir une adresse email valide.');
       return;
     }
-    if (mobileMoneyPhone.trim().length < 6) {
-      setError('Veuillez saisir votre numéro Mobile Money.');
+    if (phone.trim().length < 6) {
+      setError('Veuillez saisir votre numéro de téléphone.');
       return;
     }
 
@@ -185,11 +207,9 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
               <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-600">
                 <CheckCircle2 className="h-9 w-9" />
               </span>
-              <h3 className="mt-4 text-2xl font-black tracking-tight">
-                Paiement confirmé !
-              </h3>
+              <h3 className="mt-4 text-2xl font-black tracking-tight">Paiement confirmé !</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Votre billet PDF est prêt. Conservez votre code d’accès pour l’entrée au concert.
+                Votre billet PDF est prêt. Téléchargez-le ci-dessous dès maintenant.
               </p>
             </div>
 
@@ -200,15 +220,9 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                     E-Ticket Concert
                   </p>
                   <p className="text-lg font-black">{purchased.ticketSnapshot?.title}</p>
-                  {purchased.ticketSnapshot?.concertTitle ? (
-                    <p className="text-xs text-muted-foreground">
-                      {purchased.ticketSnapshot.concertTitle}
-                    </p>
-                  ) : null}
                 </div>
                 <Badge variant="default">{purchased.ticketSnapshot?.tier || 'Standard'}</Badge>
               </div>
-
               <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
                 <div>
                   <p className="text-xs text-muted-foreground">Code du ticket</p>
@@ -217,23 +231,10 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-muted-foreground">Référence paiement</p>
-                  <p className="font-mono text-xs font-bold">
-                    {purchased.paymentReference || purchased.sebpayTransactionId || '—'}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Quantité</p>
-                  <p className="font-bold">
-                    {purchased.quantity} {purchased.quantity > 1 ? 'places' : 'place'}
-                  </p>
-                </div>
-                <div>
                   <p className="text-xs text-muted-foreground">Montant payé</p>
                   <p className="font-black text-primary">{formatPrice(purchased.total)}</p>
                 </div>
               </div>
-
               {(purchased.ticketSnapshot?.eventDate || purchased.ticketSnapshot?.venue) && (
                 <div className="mt-4 flex flex-wrap gap-4 border-t border-dashed border-primary/30 pt-3 text-xs text-muted-foreground">
                   {purchased.ticketSnapshot?.eventDate ? (
@@ -250,7 +251,6 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                   ) : null}
                 </div>
               )}
-
               <div className="mt-4 flex items-center gap-2 border-t border-dashed border-primary/30 pt-3 text-xs text-muted-foreground">
                 <Mail className="h-3.5 w-3.5 text-primary" />
                 {purchased.emailSent
@@ -279,7 +279,7 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 ) : (
                   <Download className="h-4 w-4" />
                 )}
-                Télécharger PDF
+                Télécharger mon billet (PDF)
               </Button>
               {user ? (
                 <Button asChild variant="outline" onClick={onClose}>
@@ -289,7 +289,28 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                   </Link>
                 </Button>
               ) : null}
-              <Button variant="secondary" onClick={onClose}>
+            </div>
+          </div>
+        ) : pendingTicketOrder ? (
+          <div className="p-6 text-center sm:p-8">
+            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-500/15 text-amber-600">
+              <Clock className="h-8 w-8" />
+            </span>
+            <h3 className="mt-4 text-xl font-black">Paiement en attente</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Votre réservation{' '}
+              <span className="font-mono font-bold text-foreground">
+                {pendingTicketOrder.ticketOrder.ticketCode}
+              </span>{' '}
+              ({formatPrice(pendingTicketOrder.ticketOrder.total)}) est prête. Cliquez ci-dessous
+              pour effectuer le paiement Mobile Money.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Button onClick={() => setPaymentModalOpen(true)}>
+                <Smartphone className="h-4 w-4" />
+                Effectuer le paiement
+              </Button>
+              <Button variant="outline" onClick={onClose}>
                 Fermer
               </Button>
             </div>
@@ -316,9 +337,6 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                   </span>
                 </div>
                 <h3 className="mt-1.5 text-xl font-black leading-snug">{ticket.title}</h3>
-                {ticket.concertTitle ? (
-                  <p className="text-xs font-medium text-primary">{ticket.concertTitle}</p>
-                ) : null}
               </div>
             </div>
 
@@ -355,7 +373,7 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 </div>
               </div>
 
-              {sebpayActive ? (
+              {sebpayActive && inlineActive ? (
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <button
                     type="button"
@@ -367,12 +385,12 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                         : 'border-border hover:border-primary/40'
                     )}
                   >
-                    <p className="font-bold">SEBPAY (En ligne)</p>
+                    <p className="font-bold">SEBPAY (Multi-pays)</p>
                     <p className="text-muted-foreground">Validation sécurisée SEBPAY</p>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSelectedGateway('mobile_money')}
+                    onClick={() => setSelectedGateway('online')}
                     className={cn(
                       'rounded-xl border p-3 text-left text-xs transition-all',
                       !useSebpay
@@ -380,54 +398,33 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                         : 'border-border hover:border-primary/40'
                     )}
                   >
-                    <p className="font-bold">Mobile Money Direct</p>
-                    <p className="text-muted-foreground">Opérateur + numéro direct</p>
+                    <p className="font-bold">Mobile Money (Multi-pays)</p>
+                    <p className="text-muted-foreground">Sélection pays + opérateur</p>
                   </button>
                 </div>
-              ) : null}
-
-              <div>
-                <Label className="flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-primary" />
-                  Opérateur Mobile Money *
-                </Label>
-                <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {DIRECT_OPERATORS.map((op) => {
-                    const active = operator === op.id;
-                    return (
-                      <button
-                        key={op.id}
-                        type="button"
-                        onClick={() => setOperator(op.id)}
-                        className={cn(
-                          'rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition-all',
-                          active
-                            ? 'border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20'
-                            : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
-                        )}
-                      >
-                        <span
-                          className={cn(
-                            'mx-auto mb-1.5 block h-2 w-8 rounded-full bg-gradient-to-r',
-                            op.accent
-                          )}
-                        />
-                        {op.label}
-                      </button>
-                    );
-                  })}
+              ) : (
+                <div className="flex items-center gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
+                    <Globe className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold">Paiement Mobile Money (Multi-pays)</p>
+                    <p className="text-xs text-muted-foreground">
+                      Choisissez votre pays puis MTN, Orange, Moov, Wave… dans la fenêtre sécurisée.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="mm-phone">Numéro Mobile Money *</Label>
+                  <Label htmlFor="mm-phone">Téléphone *</Label>
                   <Input
                     id="mm-phone"
                     className="mt-1.5"
                     placeholder="07 00 00 00 00"
-                    value={mobileMoneyPhone}
-                    onChange={(e) => setMobileMoneyPhone(e.target.value)}
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
                     required
                   />
                 </div>
@@ -467,36 +464,55 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
                 <span className="text-2xl font-black text-primary">{formatPrice(total)}</span>
               </div>
 
-              <Button type="submit" size="lg" className="w-full" disabled={submitting}>
-                {submitting ? (
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full"
+                disabled={submitting || configLoading}
+              >
+                {submitting || configLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" />
-                    {useSebpay
-                      ? `Confirmer et payer ${formatPrice(total)} avec SEBPAY`
-                      : `Confirmer et payer ${formatPrice(total)} par Mobile Money`}
+                    Effectuer le paiement · {formatPrice(total)}
                   </>
                 )}
               </Button>
-
-              {!isAuthenticated ? (
-                <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-center text-xs text-primary">
-                  Connexion ou création de compte requise pour confirmer et payer votre billet.
-                </p>
-              ) : null}
             </div>
           </form>
         )}
       </div>
 
+      {pendingTicketOrder ? (
+        <MobilePaymentOverlay
+          open={paymentModalOpen}
+          endpoint={inlineConfig.checkoutEndpoint}
+          publicKey={inlineConfig.publicKey}
+          amount={pendingTicketOrder.ticketOrder.total}
+          currency={inlineConfig.currency || 'XOF'}
+          orderId={pendingTicketOrder.ticketOrder.ticketCode}
+          onSuccess={(result) => {
+            setPaymentModalOpen(false);
+            const confirmed = result?.record || {
+              ...pendingTicketOrder.ticketOrder,
+              paymentStatus: 'paid',
+            };
+            setPurchased(confirmed);
+            setPendingTicketOrder(null);
+            toast.success('Paiement confirmé !', `Code : ${confirmed.ticketCode}`);
+            onSuccess?.(confirmed, pendingTicketOrder.remainingQuantity);
+          }}
+          onClose={() => setPaymentModalOpen(false)}
+          onError={(err) => {
+            toast.error('Paiement non confirmé', err.message);
+          }}
+        />
+      ) : null}
+
       <AuthRequiredModal
         open={authModalOpen}
-        initialValues={{
-          fullName,
-          email,
-          phone: mobileMoneyPhone,
-        }}
+        initialValues={{ fullName, email, phone }}
         onClose={() => setAuthModalOpen(false)}
         onAuthenticated={async (authUser) => {
           setAuthModalOpen(false);

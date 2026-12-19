@@ -33,20 +33,25 @@ const generateOrderNumber = async () => {
 
 export const createOrder = asyncHandler(async (req, res) => {
   const { items, customer, shippingFee = 0, paymentMethod: rawMethod, mobileMoneyOperator = '', mtnPhone = '' } = req.body;
-  const paymentMethod = rawMethod === 'online' ? 'ikeepay' : rawMethod;
+  let paymentMethod = rawMethod === 'online' ? 'ikeepay' : rawMethod;
 
-  if (paymentMethod === 'ikeepay') {
-    const cfg = await getIkeepayConfig();
-    if (!cfg.enabled || !cfg.publicKey) {
-      throw new ApiError(400, 'Le paiement en ligne n’est pas encore configuré par l’administrateur');
-    }
+  const [ikpCfg, sebCfg] = await Promise.all([getIkeepayConfig(), getSebpayConfig()]);
+  const ikpActive = Boolean(ikpCfg.enabled && ikpCfg.publicKey);
+  const sebActive = Boolean(sebCfg.enabled && sebCfg.configured);
+
+  // Si une passerelle en ligne est active, toute tentative "mobile_money" bascule obligatoirement
+  // sur la vraie passerelle (évite toute confirmation sans débit réel Mobile Money).
+  if (paymentMethod === 'mobile_money') {
+    if (sebActive) paymentMethod = 'sebpay';
+    else if (ikpActive) paymentMethod = 'ikeepay';
   }
 
-  if (paymentMethod === 'sebpay') {
-    const cfg = await getSebpayConfig();
-    if (!cfg.enabled || !cfg.configured) {
-      throw new ApiError(400, 'Le paiement SEBPAY n’est pas encore configuré ou activé par l’administrateur');
-    }
+  if (paymentMethod === 'ikeepay' && !ikpActive) {
+    throw new ApiError(400, 'Le paiement en ligne n’est pas encore configuré par l’administrateur');
+  }
+
+  if (paymentMethod === 'sebpay' && !sebActive) {
+    throw new ApiError(400, 'Le paiement SEBPAY n’est pas encore configuré ou activé par l’administrateur');
   }
 
   const productIds = [...new Set(items.map((i) => i.product))];

@@ -96,20 +96,25 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
     mobileMoneyPhone = '',
     buyer,
   } = req.body;
-  const paymentMethod = rawMethod === 'online' ? 'ikeepay' : rawMethod;
+  let paymentMethod = rawMethod === 'online' ? 'ikeepay' : rawMethod;
 
-  if (paymentMethod === 'ikeepay') {
-    const cfg = await getIkeepayConfig();
-    if (!cfg.enabled || !cfg.publicKey) {
-      throw new ApiError(400, 'Le paiement en ligne n’est pas encore configuré par l’administrateur');
-    }
+  const [ikpCfg, sebCfg] = await Promise.all([getIkeepayConfig(), getSebpayConfig()]);
+  const ikpActive = Boolean(ikpCfg.enabled && ikpCfg.publicKey);
+  const sebActive = Boolean(sebCfg.enabled && sebCfg.configured);
+
+  // Si une passerelle en ligne est active, imposer le passage par la passerelle réelle
+  // afin qu'aucun billet ne soit validé "paid" sans débit Mobile Money effectif.
+  if (paymentMethod === 'mobile_money') {
+    if (sebActive) paymentMethod = 'sebpay';
+    else if (ikpActive) paymentMethod = 'ikeepay';
   }
 
-  if (paymentMethod === 'sebpay') {
-    const cfg = await getSebpayConfig();
-    if (!cfg.enabled || !cfg.configured) {
-      throw new ApiError(400, 'Le paiement SEBPAY n’est pas encore configuré ou activé par l’administrateur');
-    }
+  if (paymentMethod === 'ikeepay' && !ikpActive) {
+    throw new ApiError(400, 'Le paiement en ligne n’est pas encore configuré par l’administrateur');
+  }
+
+  if (paymentMethod === 'sebpay' && !sebActive) {
+    throw new ApiError(400, 'Le paiement SEBPAY n’est pas encore configuré ou activé par l’administrateur');
   }
 
   const ticket = await Ticket.findOneAndUpdate(
@@ -172,21 +177,16 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
           : mobileMoneyOperator,
     mobileMoneyPhone: mobileMoneyPhone || buyer.phone,
     paymentReference,
-    paymentStatus: isGateway ? 'pending' : 'paid',
+    // Jamais marquer "paid" sans validation de la passerelle réelle (ou confirmation admin)
+    paymentStatus: isGateway ? 'pending' : 'pending',
   });
-
-  if (ticketOrder.paymentStatus === 'paid') {
-    await sendTicketPurchaseEmail(ticketOrder);
-  }
 
   created(
     res,
-    { ticketOrder, remainingQuantity: ticket.quantity },
+    { ticketOrder, remainingQuantity: ticket.quantity, requiresPayment: true },
     paymentMethod === 'sebpay'
-      ? 'Réservation créée — redirection vers SEBPAY'
-      : paymentMethod === 'ikeepay'
-        ? 'Réservation créée — finalisez votre paiement en ligne'
-        : 'Achat effectué par Mobile Money avec succès'
+      ? 'Réservation créée — redirection vers le paiement sécurisé'
+      : 'Réservation créée — effectuez le paiement pour obtenir votre billet PDF'
   );
 });
 

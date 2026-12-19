@@ -205,14 +205,16 @@ export default function TicketDetailPage() {
         return;
       }
 
-      if (activeMethod === 'online') {
+      if (activeMethod === 'online' || inlineActive) {
         setPendingOrder(ticketOrder);
         setPaymentModalOpen(true);
         return;
       }
 
-      setPurchased(ticketOrder);
-      toast.success('Billet payé et généré !', `Code : ${ticketOrder.ticketCode}`);
+      setFormError(
+        'Aucune passerelle de paiement Mobile Money n’est activée. Contactez l’administrateur.'
+      );
+      toast.error('Paiement indisponible', 'Passerelle Mobile Money non configurée.');
     } catch (err) {
       setFormError(err.message);
       toast.error('Paiement impossible', err.message);

@@ -71,6 +71,8 @@ export default function CheckoutPage() {
   const onlyTickets = items.length > 0 && items.every(isTicketLikeItem);
 
   const [submitting, setSubmitting] = useState(false);
+  const [configLoading, setConfigLoading] = useState(true);
+  const [configError, setConfigError] = useState(false);
   const [done, setDone] = useState(null); // { order, ticketOrders, hasTicketProduct }
   const [inlineConfig, setInlineConfig] = useState({
     enabled: false,
@@ -103,26 +105,40 @@ export default function CheckoutPage() {
       email: user?.email || '',
       phone: user?.phone || '',
       mtnPhone: user?.phone || '',
-      paymentMethod: 'mobile_money',
+      paymentMethod: 'online',
       mobileMoneyOperator: 'mtn',
     },
   });
 
+  const loadPaymentConfig = async (attempt = 0) => {
+    setConfigLoading(true);
+    setConfigError(false);
+    try {
+      const res = await api.get('/payments/config');
+      const inline = res.data.data?.inlineGateway || {};
+      const seb = res.data.data?.sebpay || {};
+      setInlineConfig(inline);
+      setSebpayConfig(seb);
+      if (seb.enabled && seb.configured) {
+        setValue('paymentMethod', 'sebpay');
+      } else if (inline.enabled && inline.publicKey && inline.checkoutEndpoint) {
+        setValue('paymentMethod', 'online');
+      } else {
+        setValue('paymentMethod', 'mobile_money');
+      }
+      setConfigLoading(false);
+    } catch {
+      if (attempt < 1) {
+        setTimeout(() => loadPaymentConfig(attempt + 1), 1200);
+        return;
+      }
+      setConfigError(true);
+      setConfigLoading(false);
+    }
+  };
+
   useEffect(() => {
-    api
-      .get('/payments/config')
-      .then((res) => {
-        const inline = res.data.data?.inlineGateway || {};
-        const seb = res.data.data?.sebpay || {};
-        setInlineConfig(inline);
-        setSebpayConfig(seb);
-        if (seb.enabled && seb.configured) {
-          setValue('paymentMethod', 'sebpay');
-        } else if (inline.enabled && inline.publicKey && inline.checkoutEndpoint) {
-          setValue('paymentMethod', 'online');
-        }
-      })
-      .catch(() => {});
+    loadPaymentConfig();
   }, [setValue]);
 
   const inlineActive = Boolean(
@@ -438,25 +454,32 @@ export default function CheckoutPage() {
         return;
       }
 
-      if (data.paymentMethod === 'online') {
-        const primaryRef = createdOrder?.orderNumber || createdTickets[0]?.ticketCode;
-        setPendingOnline({
-          order: createdOrder,
-          ticketOrders: createdTickets,
-          reference: primaryRef,
-          amount: total,
-          hasTicketProduct: hasTicketProd,
-        });
-        setPaymentModalOpen(true);
+      if (data.paymentMethod === 'online' || inlineActive) {
+        if (data.paymentMethod !== 'cash_on_delivery') {
+          const primaryRef = createdOrder?.orderNumber || createdTickets[0]?.ticketCode;
+          setPendingOnline({
+            order: createdOrder,
+            ticketOrders: createdTickets,
+            reference: primaryRef,
+            amount: total,
+            hasTicketProduct: hasTicketProd,
+          });
+          setPaymentModalOpen(true);
+          return;
+        }
+      }
+
+      if (data.paymentMethod !== 'cash_on_delivery') {
+        toast.error(
+          'Passerelle de paiement indisponible',
+          'Veuillez réessayer ou contacter l’administrateur pour activer le paiement Mobile Money.'
+        );
         return;
       }
 
       clearCart();
       setDone({ order: createdOrder, ticketOrders: createdTickets, hasTicketProduct: hasTicketProd });
-      toast.success(
-        createdOrder ? 'Commande confirmée !' : 'Billet(s) confirmé(s) !',
-        createdOrder ? `Commande ${createdOrder.orderNumber}` : `${createdTickets.length} billet(s) prêt(s)`
-      );
+      toast.success('Commande enregistrée !', `Commande ${createdOrder?.orderNumber || ''}`);
     } catch (err) {
       toast.error('Échec du paiement', err.message);
     } finally {
@@ -654,6 +677,19 @@ export default function CheckoutPage() {
               </div>
             </div>
 
+            {configLoading ? (
+              <div className="mt-5 flex items-center gap-3 rounded-2xl border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                Chargement des moyens de paiement sécurisés…
+              </div>
+            ) : configError ? (
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-xs text-destructive">
+                <span>Impossible de charger la passerelle de paiement. Vérifiez votre connexion.</span>
+                <Button type="button" size="sm" variant="outline" onClick={() => loadPaymentConfig()}>
+                  Réessayer
+                </Button>
+              </div>
+            ) : (
             <div className="mt-5 space-y-3">
               {paymentOptions.map((option) => {
                 const selected = paymentMethod === option.value;
@@ -695,6 +731,7 @@ export default function CheckoutPage() {
                 );
               })}
             </div>
+            )}
 
             {paymentMethod === 'online' && (
               <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs text-muted-foreground">
@@ -825,8 +862,13 @@ export default function CheckoutPage() {
               <span className="text-xl font-black text-primary">{formatPrice(total)}</span>
             </div>
 
-            <Button size="lg" className="mt-6 w-full group" type="submit" disabled={submitting}>
-              {submitting ? (
+            <Button
+              size="lg"
+              className="mt-6 w-full group"
+              type="submit"
+              disabled={submitting || configLoading || configError}
+            >
+              {submitting || configLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <>
