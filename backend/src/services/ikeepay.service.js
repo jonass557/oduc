@@ -6,6 +6,18 @@ import { ApiError } from '../utils/ApiError.js';
 
 const IKEEPAY_API_BASE = 'https://api.ikeepay.com';
 
+const USD_RATES = {
+  USD: 1,
+  XOF: 575,
+  XAF: 575,
+  EUR: 0.923,
+};
+
+export const getUsdRateForCurrency = (currency = 'XOF') => {
+  const code = String(currency || 'XOF').trim().toUpperCase();
+  return USD_RATES[code] || 575;
+};
+
 export const maskSecret = (value = '') => {
   const s = String(value || '').trim();
   if (!s) return '';
@@ -89,12 +101,24 @@ export const applyIkeepayVerification = async ({ orderId, ikeepayRef = '', verif
   const isFailed = ['failed', 'cancelled', 'expired'].includes(status) || event === 'payment.failed';
 
   if (isCompleted) {
+    const cfg = await getIkeepayConfig();
+    const rate = getUsdRateForCurrency(cfg.currency || 'XOF');
+    const verifiedCurrency = String(verifiedData?.currency || '').trim().toUpperCase();
+
     if (
       verifiedData?.amount !== undefined &&
-      Number.isFinite(Number(verifiedData.amount)) &&
-      Number(verifiedData.amount) < Number(record.total)
+      Number.isFinite(Number(verifiedData.amount))
     ) {
-      throw new ApiError(400, 'Montant vérifié inférieur au montant de la commande');
+      const rawVerifiedAmount = Number(verifiedData.amount);
+      const comparableAmount =
+        verifiedCurrency === 'USD' && rate > 1
+          ? rawVerifiedAmount * rate
+          : rawVerifiedAmount;
+
+      // Tolérance de 5% pour absorber les arrondis de conversion USD <-> FCFA
+      if (comparableAmount < Number(record.total) * 0.95) {
+        throw new ApiError(400, 'Montant vérifié inférieur au montant de la commande');
+      }
     }
 
     record.paymentStatus = 'paid';

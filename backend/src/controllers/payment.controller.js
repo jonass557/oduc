@@ -3,6 +3,7 @@ import {
   applyIkeepayVerification,
   findSaleByOrderId,
   getIkeepayConfig,
+  getUsdRateForCurrency,
   maskSecret,
   verifyIkeepayTransaction,
 } from '../services/ikeepay.service.js';
@@ -26,6 +27,7 @@ export const getPublicPaymentsConfig = asyncHandler(async (_req, res) => {
     configured: ikp.configured,
     publicKey: ikp.enabled && ikp.publicKey ? ikp.publicKey : '',
     currency: ikp.currency || 'XOF',
+    usdRate: getUsdRateForCurrency(ikp.currency || 'XOF'),
     checkoutEndpoint: 'https://ikeepay.com/checkout/v1/inline',
   };
   ok(res, {
@@ -48,6 +50,7 @@ export const getPublicIkeepayConfig = asyncHandler(async (_req, res) => {
       configured: cfg.configured,
       publicKey: cfg.enabled && cfg.publicKey ? cfg.publicKey : '',
       currency: cfg.currency || 'XOF',
+      usdRate: getUsdRateForCurrency(cfg.currency || 'XOF'),
     },
   });
 });

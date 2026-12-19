@@ -668,6 +668,8 @@ export default function UserDashboard() {
           publicKey={inlineConfig.publicKey}
           amount={payingInline.amount}
           currency={inlineConfig.currency || 'XOF'}
+          usdRate={inlineConfig.usdRate || 575}
+          customerEmail={user?.email || ''}
           orderId={payingInline.orderId}
           onSuccess={() => {
             setPaymentModalOpen(false);

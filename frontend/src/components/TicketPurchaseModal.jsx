@@ -491,6 +491,8 @@ export default function TicketPurchaseModal({ ticket, onClose, onSuccess }) {
           publicKey={inlineConfig.publicKey}
           amount={pendingTicketOrder.ticketOrder.total}
           currency={inlineConfig.currency || 'XOF'}
+          usdRate={inlineConfig.usdRate || 575}
+          customerEmail={email || pendingTicketOrder.ticketOrder.buyer?.email || user?.email || ''}
           orderId={pendingTicketOrder.ticketOrder.ticketCode}
           onSuccess={(result) => {
             setPaymentModalOpen(false);

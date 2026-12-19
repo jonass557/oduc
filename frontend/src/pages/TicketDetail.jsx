@@ -176,7 +176,7 @@ export default function TicketDetailPage() {
       const res = await api.post(`/tickets/${ticket._id}/purchase`, {
         quantity,
         paymentMethod: activeMethod,
-        mobileMoneyOperator: activeMethod === 'mobile_money' ? operator : activeMethod,
+        mobileMoneyOperator: operator || activeMethod,
         mobileMoneyPhone: mmPhone,
         buyer: {
           fullName: buyerName,
@@ -427,7 +427,7 @@ export default function TicketDetailPage() {
                 </Button>
               </div>
             </div>
-          ) : pendingOrder ? (
+          ) : pendingOrder && !paymentModalOpen ? (
             <div className="space-y-5 py-6 text-center">
               <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-500/15 text-amber-600">
                 <Clock className="h-8 w-8" />
@@ -493,93 +493,93 @@ export default function TicketDetailPage() {
                 </div>
               </div>
 
-              {/* Sélection passerelle en ligne ou opérateur direct si aucune passerelle configurée */}
-              {sebpayActive || inlineActive ? (
+              {/* Sélection passerelle si les deux sont activées */}
+              {sebpayActive && inlineActive ? (
                 <div className="space-y-2.5">
-                  {sebpayActive && inlineActive ? (
-                    <Label>Choisissez votre mode de paiement Mobile Money</Label>
-                  ) : null}
-                  <div className={cn('grid gap-2.5', sebpayActive && inlineActive ? 'sm:grid-cols-2' : 'grid-cols-1')}>
-                    {sebpayActive ? (
-                      <button
-                        type="button"
-                        onClick={() => setPayChannel('sebpay')}
-                        className={cn(
-                          'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
-                          payChannel === 'sebpay'
-                            ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                            : 'border-border hover:border-primary/40'
-                        )}
-                      >
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white">
-                          <Globe className="h-5 w-5" />
-                        </span>
-                        <div>
-                          <p className="text-sm font-bold">Mobile Money via SEBPAY</p>
-                          <p className="text-xs text-muted-foreground">
-                            Choix du pays, opérateur et validation sécurisée.
-                          </p>
-                        </div>
-                      </button>
-                    ) : null}
-                    {inlineActive ? (
-                      <button
-                        type="button"
-                        onClick={() => setPayChannel('online')}
-                        className={cn(
-                          'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
-                          payChannel === 'online'
-                            ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                            : 'border-border hover:border-primary/40'
-                        )}
-                      >
-                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
-                          <Globe className="h-5 w-5" />
-                        </span>
-                        <div>
-                          <p className="text-sm font-bold">Paiement Mobile Money (Multi-pays)</p>
-                          <p className="text-xs text-muted-foreground">
-                            Sélectionnez votre pays puis MTN, Orange, Moov, Wave…
-                          </p>
-                        </div>
-                      </button>
-                    ) : null}
+                  <Label>Choisissez votre mode de paiement Mobile Money</Label>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => setPayChannel('sebpay')}
+                      className={cn(
+                        'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
+                        payChannel === 'sebpay'
+                          ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                          : 'border-border hover:border-primary/40'
+                      )}
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white">
+                        <Globe className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold">Mobile Money via SEBPAY</p>
+                        <p className="text-xs text-muted-foreground">
+                          Choix du pays, opérateur et validation sécurisée.
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPayChannel('online')}
+                      className={cn(
+                        'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
+                        payChannel === 'online'
+                          ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                          : 'border-border hover:border-primary/40'
+                      )}
+                    >
+                      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
+                        <Globe className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold">Paiement Mobile Money (Multi-pays)</p>
+                        <p className="text-xs text-muted-foreground">
+                          Sélectionnez votre pays puis MTN, Orange, Moov, Wave…
+                        </p>
+                      </div>
+                    </button>
                   </div>
                 </div>
-              ) : (
-                <div>
-                  <Label className="flex items-center gap-2">
-                    <Smartphone className="h-4 w-4 text-primary" />
-                    Opérateur Mobile Money *
-                  </Label>
-                  <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                    {DIRECT_OPERATORS.map((op) => {
-                      const active = operator === op.id;
-                      return (
-                        <button
-                          key={op.id}
-                          type="button"
-                          onClick={() => setOperator(op.id)}
+              ) : null}
+
+              {/* Sélection opérateur Mobile Money (toujours visible sur la page) */}
+              <div>
+                <Label className="flex items-center gap-2">
+                  <Smartphone className="h-4 w-4 text-primary" />
+                  Opérateur Mobile Money *
+                </Label>
+                <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {DIRECT_OPERATORS.map((op) => {
+                    const active = operator === op.id;
+                    return (
+                      <button
+                        key={op.id}
+                        type="button"
+                        onClick={() => setOperator(op.id)}
+                        className={cn(
+                          'rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition-all',
+                          active
+                            ? 'border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20'
+                            : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                        )}
+                      >
+                        <span
                           className={cn(
-                            'rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition-all',
-                            active
-                              ? 'border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20'
-                              : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                            'mx-auto mb-1.5 block h-2 w-8 rounded-full bg-gradient-to-r',
+                            op.accent
                           )}
-                        >
-                          <span
-                            className={cn(
-                              'mx-auto mb-1.5 block h-2 w-8 rounded-full bg-gradient-to-r',
-                              op.accent
-                            )}
-                          />
-                          {op.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                        />
+                        {op.label}
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
+                {inlineActive && payChannel !== 'sebpay' ? (
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    Au clic sur <strong>Effectuer le paiement</strong>, vous sélectionnerez votre pays puis validerez le débit sur votre téléphone.
+                  </p>
+                ) : null}
+              </div>
 
               {/* Coordonnées acheteur */}
               <div className="grid gap-4 sm:grid-cols-2">
@@ -685,6 +685,8 @@ export default function TicketDetailPage() {
           publicKey={inlineConfig.publicKey}
           amount={pendingOrder.total}
           currency={inlineConfig.currency || 'XOF'}
+          usdRate={inlineConfig.usdRate || 575}
+          customerEmail={email || pendingOrder.buyer?.email || user?.email || ''}
           orderId={pendingOrder.ticketCode}
           onSuccess={(result) => {
             setPaymentModalOpen(false);

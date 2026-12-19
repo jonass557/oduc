@@ -180,7 +180,7 @@ export default function CheckoutPage() {
   }
 
   // Écran d'attente si l'utilisateur ferme la fenêtre de paiement avant validation
-  if (pendingOnline && !done) {
+  if (pendingOnline && !paymentModalOpen && !done) {
     return (
       <div className="container py-20">
         <Reveal className="mx-auto max-w-lg rounded-3xl border border-amber-500/25 bg-card p-8 text-center shadow-soft sm:p-10">
@@ -206,38 +206,6 @@ export default function CheckoutPage() {
             </Button>
           </div>
         </Reveal>
-
-        <MobilePaymentOverlay
-          open={paymentModalOpen}
-          endpoint={inlineConfig.checkoutEndpoint}
-          publicKey={inlineConfig.publicKey}
-          amount={pendingOnline.amount}
-          currency={inlineConfig.currency || 'XOF'}
-          orderId={pendingOnline.reference}
-          onSuccess={(result) => {
-            setPaymentModalOpen(false);
-            clearCart();
-            const confirmedOrder =
-              result?.type === 'order'
-                ? result.record || { ...pendingOnline.order, paymentStatus: 'paid' }
-                : pendingOnline.order;
-            const confirmedTickets =
-              result?.type === 'ticket' && result.record
-                ? [result.record]
-                : (pendingOnline.ticketOrders || []).map((t) => ({ ...t, paymentStatus: 'paid' }));
-            setDone({
-              order: confirmedOrder,
-              ticketOrders: confirmedTickets,
-              hasTicketProduct: pendingOnline.hasTicketProduct,
-            });
-            setPendingOnline(null);
-            toast.success('Paiement confirmé !', 'Vous pouvez maintenant télécharger votre billet.');
-          }}
-          onClose={() => setPaymentModalOpen(false)}
-          onError={(err) => {
-            toast.error('Paiement non confirmé', err.message);
-          }}
-        />
       </div>
     );
   }
@@ -409,8 +377,8 @@ export default function CheckoutPage() {
           shippingFee: SHIPPING_FEE,
           paymentMethod: data.paymentMethod,
           mobileMoneyOperator:
-            data.paymentMethod === 'mobile_money' ? data.mobileMoneyOperator : '',
-          mtnPhone: data.paymentMethod === 'mobile_money' ? mmPhone : data.phone,
+            data.paymentMethod !== 'cash_on_delivery' ? data.mobileMoneyOperator : '',
+          mtnPhone: data.paymentMethod !== 'cash_on_delivery' ? mmPhone : data.phone,
         };
         const res = await api.post('/orders', orderPayload);
         createdOrder = res.data.data.order;
@@ -427,8 +395,7 @@ export default function CheckoutPage() {
           const tRes = await api.post(`/tickets/${tItem.ticket}/purchase`, {
             quantity: tItem.quantity,
             paymentMethod: ticketMethod,
-            mobileMoneyOperator:
-              ticketMethod === 'mobile_money' ? data.mobileMoneyOperator : ticketMethod,
+            mobileMoneyOperator: data.mobileMoneyOperator || ticketMethod,
             mobileMoneyPhone: mmPhone || data.phone,
             buyer: {
               fullName: data.fullName,
@@ -733,20 +700,7 @@ export default function CheckoutPage() {
             </div>
             )}
 
-            {paymentMethod === 'online' && (
-              <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs text-muted-foreground">
-                <p className="font-semibold text-foreground">
-                  Étape suivante : sélection du pays et de votre opérateur Mobile Money
-                </p>
-                <p className="mt-1">
-                  En cliquant sur <strong>Effectuer le paiement</strong>, la fenêtre sécurisée
-                  s’ouvrira pour choisir votre pays, votre opérateur et saisir votre numéro afin de
-                  valider la transaction.
-                </p>
-              </div>
-            )}
-
-            {paymentMethod === 'mobile_money' && (
+            {(paymentMethod === 'mobile_money' || paymentMethod === 'online') && (
               <div className="animate-fade-down mt-6 space-y-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
                 <div>
                   <Label className="flex items-center gap-2 text-sm font-bold">
@@ -793,6 +747,13 @@ export default function CheckoutPage() {
                     <p className="mt-1 text-xs text-destructive">{errors.mtnPhone.message}</p>
                   )}
                 </div>
+
+                {paymentMethod === 'online' ? (
+                  <p className="text-xs text-muted-foreground">
+                    Au clic sur <strong>Effectuer le paiement</strong>, vous choisirez votre pays et
+                    validerez le débit sur votre téléphone via le terminal sécurisé.
+                  </p>
+                ) : null}
               </div>
             )}
 
@@ -890,6 +851,42 @@ export default function CheckoutPage() {
           </Reveal>
         </div>
       </form>
+
+      {pendingOnline ? (
+        <MobilePaymentOverlay
+          open={paymentModalOpen}
+          endpoint={inlineConfig.checkoutEndpoint}
+          publicKey={inlineConfig.publicKey}
+          amount={pendingOnline.amount}
+          currency={inlineConfig.currency || 'XOF'}
+          usdRate={inlineConfig.usdRate || 575}
+          customerEmail={watch('email') || user?.email || ''}
+          orderId={pendingOnline.reference}
+          onSuccess={(result) => {
+            setPaymentModalOpen(false);
+            clearCart();
+            const confirmedOrder =
+              result?.type === 'order'
+                ? result.record || { ...pendingOnline.order, paymentStatus: 'paid' }
+                : pendingOnline.order;
+            const confirmedTickets =
+              result?.type === 'ticket' && result.record
+                ? [result.record]
+                : (pendingOnline.ticketOrders || []).map((t) => ({ ...t, paymentStatus: 'paid' }));
+            setDone({
+              order: confirmedOrder,
+              ticketOrders: confirmedTickets,
+              hasTicketProduct: pendingOnline.hasTicketProduct,
+            });
+            setPendingOnline(null);
+            toast.success('Paiement confirmé !', 'Vous pouvez maintenant télécharger votre billet.');
+          }}
+          onClose={() => setPaymentModalOpen(false)}
+          onError={(err) => {
+            toast.error('Paiement non confirmé', err.message);
+          }}
+        />
+      ) : null}
 
       <AuthRequiredModal
         open={authModalOpen}

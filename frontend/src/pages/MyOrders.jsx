@@ -292,6 +292,8 @@ export default function MyOrdersPage() {
           publicKey={inlineConfig.publicKey}
           amount={payingOrder.total}
           currency={inlineConfig.currency || 'XOF'}
+          usdRate={inlineConfig.usdRate || 575}
+          customerEmail={payingOrder.customer?.email || ''}
           orderId={payingOrder.orderNumber}
           onSuccess={() => {
             setPaymentModalOpen(false);

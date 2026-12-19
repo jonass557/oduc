@@ -168,13 +168,11 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
     total,
     paymentMethod,
     mobileMoneyOperator:
-      paymentMethod === 'sebpay'
+      isGateway
         ? mobileMoneyOperator && ['mtn', 'orange', 'moov', 'wave'].includes(mobileMoneyOperator)
           ? mobileMoneyOperator
-          : 'sebpay'
-        : isGateway
-          ? paymentMethod
-          : mobileMoneyOperator,
+          : paymentMethod
+        : mobileMoneyOperator,
     mobileMoneyPhone: mobileMoneyPhone || buyer.phone,
     paymentReference,
     // Jamais marquer "paid" sans validation de la passerelle réelle (ou confirmation admin)

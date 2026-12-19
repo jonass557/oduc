@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, ShieldCheck, X, CheckCircle2 } from 'lucide-react';
+import { Loader2, ShieldCheck, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
+import { formatPrice } from '@/lib/utils';
 
 /**
  * Tunnel de paiement Mobile Money intégré (iframe sécurisée multi-pays & opérateurs).
- * Suit la structure officielle d'initialisation (pk, amount, currency, order_id)
- * et vérifie strictement les signaux postMessage provenant de l'origine du tunnel
- * avant d'interroger le serveur (/api/payments/inline/verify).
+ * Le terminal intégré exige `currency=USD` en paramètre d'entrée puis convertit
+ * automatiquement vers la devise locale du pays sélectionné (1 USD = 575 XAF/XOF).
  */
 export default function MobilePaymentOverlay({
   open,
@@ -15,8 +15,9 @@ export default function MobilePaymentOverlay({
   publicKey,
   amount,
   currency = 'XOF',
+  usdRate = 575,
+  customerEmail = '',
   orderId,
-  redirectUrl,
   onReady,
   onSuccess,
   onClose,
@@ -24,7 +25,9 @@ export default function MobilePaymentOverlay({
 }) {
   const [iframeReady, setIframeReady] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [gatewayError, setGatewayError] = useState('');
 
+  const lastErrorRef = useRef('');
   const callbacksRef = useRef({ onReady, onSuccess, onClose, onError });
   callbacksRef.current = { onReady, onSuccess, onClose, onError };
 
@@ -36,24 +39,35 @@ export default function MobilePaymentOverlay({
     }
   }, [endpoint]);
 
+  const usdAmount = useMemo(() => {
+    const num = Number(amount || 0);
+    if (!Number.isFinite(num) || num <= 0) return 0;
+    const curr = String(currency || 'XOF').trim().toUpperCase();
+    if (curr === 'USD') return Number(num.toFixed(2));
+    const rate = Number(usdRate) > 0 ? Number(usdRate) : 575;
+    // 4 décimales pour préserver l'arrondi exact en FCFA (ex: 200 / 575 = 0.3478 -> 200 FCFA)
+    return Number((num / rate).toFixed(4));
+  }, [amount, currency, usdRate]);
+
   const iframeSrc = useMemo(() => {
-    if (!open || !publicKey || !orderId || !endpoint) return '';
+    if (!open || !publicKey || !orderId || !endpoint || usdAmount <= 0) return '';
     const params = new URLSearchParams({
       pk: String(publicKey).trim(),
-      amount: String(Math.round(Number(amount ?? 0))),
-      currency: String(currency || 'XOF').trim().toUpperCase(),
+      amount: String(usdAmount),
+      currency: 'USD',
       order_id: String(orderId).trim(),
     });
-    if (redirectUrl) {
-      params.set('redirect_url', redirectUrl);
+    if (customerEmail) {
+      params.set('email', String(customerEmail).trim());
     }
     return `${endpoint}?${params.toString()}`;
-  }, [open, endpoint, publicKey, amount, currency, orderId, redirectUrl]);
+  }, [open, endpoint, publicKey, usdAmount, orderId, customerEmail]);
 
   const verifyOrder = useCallback(
     async (reference = '') => {
       if (!orderId) return;
       setVerifying(true);
+      setGatewayError('');
       try {
         const res = await api.post('/payments/inline/verify', {
           orderId,
@@ -63,13 +77,14 @@ export default function MobilePaymentOverlay({
         if (data?.paid) {
           callbacksRef.current.onSuccess?.(data);
         } else {
-          callbacksRef.current.onError?.(
-            new Error(
-              'Paiement non encore confirmé. Validez la demande de débit sur votre téléphone (MTN / Orange / Moov / Wave) puis réessayez.'
-            )
-          );
+          const msg =
+            'Paiement non encore confirmé. Validez la demande de débit sur votre téléphone (MTN / Orange / Moov / Wave) puis réessayez.';
+          setGatewayError(msg);
+          callbacksRef.current.onError?.(new Error(msg));
         }
       } catch (err) {
+        const msg = err?.message || 'Paiement non encore confirmé.';
+        setGatewayError(msg);
         callbacksRef.current.onError?.(err);
       } finally {
         setVerifying(false);
@@ -82,16 +97,20 @@ export default function MobilePaymentOverlay({
     if (!open) {
       setIframeReady(false);
       setVerifying(false);
+      setGatewayError('');
+      lastErrorRef.current = '';
       return;
     }
+
+    lastErrorRef.current = '';
+    setGatewayError('');
 
     const fallbackTimer = setTimeout(() => {
       setIframeReady(true);
       callbacksRef.current.onReady?.();
-    }, 2500);
+    }, 2200);
 
     const handleMessage = async (e) => {
-      // Ignorer tout message ne provenant pas de la passerelle de paiement
       if (expectedOrigin && e.origin !== expectedOrigin) return;
 
       const raw = e.data;
@@ -109,6 +128,15 @@ export default function MobilePaymentOverlay({
             ''
           : '';
 
+      if (lower.endsWith('-error')) {
+        clearTimeout(fallbackTimer);
+        const errMsg = raw?.message || 'Erreur lors du chargement du terminal de paiement.';
+        lastErrorRef.current = errMsg;
+        setGatewayError(errMsg);
+        setIframeReady(true);
+        return;
+      }
+
       if (lower.endsWith('-ready') || lower === 'ready') {
         clearTimeout(fallbackTimer);
         setIframeReady(true);
@@ -118,7 +146,9 @@ export default function MobilePaymentOverlay({
         await verifyOrder(ref);
       } else if (lower.endsWith('-close') || lower === 'close') {
         clearTimeout(fallbackTimer);
-        callbacksRef.current.onClose?.();
+        if (!lastErrorRef.current) {
+          callbacksRef.current.onClose?.();
+        }
       }
     };
 
@@ -132,40 +162,72 @@ export default function MobilePaymentOverlay({
   if (!open || !iframeSrc) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
-      <div className="relative flex h-[92vh] w-full max-w-[460px] flex-col overflow-hidden rounded-3xl border border-border/70 bg-card shadow-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-3">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-5">
+      <div className="relative flex h-[92vh] w-full max-w-[460px] flex-col overflow-hidden rounded-3xl border border-border/70 bg-[#0f0f1a] text-white shadow-2xl">
+        <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-bold">
-            <ShieldCheck className="h-4 w-4 text-primary" />
-            <span>Paiement Mobile Money sécurisé</span>
+            <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            <span>Paiement Mobile Money · {formatPrice(amount)}</span>
           </div>
           <button
             type="button"
             onClick={() => callbacksRef.current.onClose?.()}
             aria-label="Fermer la fenêtre de paiement"
-            className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="grid h-8 w-8 place-items-center rounded-full text-white/70 transition-colors hover:bg-white/10 hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="relative flex-1 bg-background">
-          {!iframeReady && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-card px-6 text-center">
-              <Loader2 className="h-9 w-9 animate-spin text-primary" />
-              <p className="text-sm font-bold">Connexion au terminal de paiement…</p>
-              <p className="text-xs text-muted-foreground">
-                Sélectionnez votre pays, votre opérateur Mobile Money et validez le débit sur votre téléphone.
+        <div className="relative flex-1">
+          {!iframeReady && !gatewayError && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[#0f0f1a] px-6 text-center">
+              <Loader2 className="h-9 w-9 animate-spin text-emerald-400" />
+              <p className="text-sm font-bold">Ouverture du terminal de paiement…</p>
+              <p className="text-xs text-white/70">
+                Choisissez votre pays et votre opérateur (MTN, Orange, Moov, Wave) pour valider le
+                débit sur votre téléphone.
               </p>
             </div>
           )}
 
+          {gatewayError ? (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-[#0f0f1a]/95 px-6 text-center">
+              <span className="grid h-14 w-14 place-items-center rounded-full bg-rose-500/20 text-rose-400">
+                <AlertCircle className="h-8 w-8" />
+              </span>
+              <p className="text-base font-bold">Erreur de paiement</p>
+              <p className="text-xs text-white/75">{gatewayError}</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    setGatewayError('');
+                    lastErrorRef.current = '';
+                  }}
+                >
+                  Réessayer
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="border-white/20 text-white hover:bg-white/10"
+                  onClick={() => callbacksRef.current.onClose?.()}
+                >
+                  Fermer
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           {verifying && (
-            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-card/90 px-6 text-center backdrop-blur-sm">
-              <Loader2 className="h-9 w-9 animate-spin text-primary" />
-              <p className="text-sm font-bold">Vérification de votre transaction…</p>
-              <p className="text-xs text-muted-foreground">
-                Nous confirmons le débit avant de générer votre billet PDF.
+            <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#0f0f1a]/90 px-6 text-center backdrop-blur-sm">
+              <Loader2 className="h-9 w-9 animate-spin text-emerald-400" />
+              <p className="text-sm font-bold">Vérification de votre paiement…</p>
+              <p className="text-xs text-white/70">
+                Votre billet PDF sera prêt dès confirmation de la transaction.
               </p>
             </div>
           )}
@@ -183,12 +245,12 @@ export default function MobilePaymentOverlay({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/30 px-4 py-2.5 text-xs">
-          <span className="text-muted-foreground">Débit validé sur votre téléphone ?</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-white/5 px-4 py-2.5 text-xs">
+          <span className="text-white/70">Débit confirmé sur votre téléphone ?</span>
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="secondary"
             disabled={verifying}
             onClick={() => verifyOrder('')}
           >
@@ -197,7 +259,7 @@ export default function MobilePaymentOverlay({
             ) : (
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
             )}
-            Vérifier le paiement
+            Confirmer la réception
           </Button>
         </div>
       </div>
