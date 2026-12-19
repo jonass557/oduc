@@ -23,17 +23,19 @@ import {
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
-import { downloadTicketPdf } from '@/lib/downloadTicketPdf';
+import { downloadTicketPdf, downloadOrderTicketPdf } from '@/lib/downloadTicketPdf';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import Reveal from '@/components/Reveal';
+import MobilePaymentOverlay from '@/components/MobilePaymentOverlay';
 import { useToast } from '@/components/ui/toast';
 import { assetUrl } from '@/lib/assetUrl';
 import {
   cn,
   formatDateTime,
   formatPrice,
+  isTicketLikeItem,
   MOBILE_MONEY_OPERATORS,
   ORDER_STATUS_META,
   PAYMENT_METHOD_LABELS,
@@ -56,7 +58,10 @@ export default function UserDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [inlineConfig, setInlineConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF', checkoutEndpoint: '' });
   const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
+  const [payingInline, setPayingInline] = useState(null);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [payingSebpayId, setPayingSebpayId] = useState(null);
   const [downloadingPdfId, setDownloadingPdfId] = useState('');
 
@@ -70,12 +75,13 @@ export default function UserDashboard() {
         api.get('/tickets'),
         api.get('/tickets/orders/mine'),
         api.get('/orders/mine'),
-        api.get('/payments/config').catch(() => ({ data: { data: { sebpay: {} } } })),
+        api.get('/payments/config').catch(() => ({ data: { data: { inlineGateway: {}, sebpay: {} } } })),
       ]);
       setBanners(bannersRes.data.data.banners || []);
       setTickets(ticketsRes.data.data.tickets || []);
       setTicketOrders(myTicketsRes.data.data.ticketOrders || []);
       setOrders(myOrdersRes.data.data.orders || []);
+      setInlineConfig(payRes.data.data?.inlineGateway || {});
       setSebpayConfig(payRes.data.data?.sebpay || {});
     } catch (err) {
       setError(err.message);
@@ -502,6 +508,21 @@ export default function UserDashboard() {
                           </Button>
                         ) : null}
                         {item.paymentStatus === 'pending' &&
+                        item.paymentMethod !== 'sebpay' &&
+                        inlineConfig.enabled &&
+                        inlineConfig.publicKey &&
+                        inlineConfig.checkoutEndpoint ? (
+                          <Button
+                            size="sm"
+                            onClick={() => {
+                              setPayingInline({ orderId: item.ticketCode, amount: item.total });
+                              setPaymentModalOpen(true);
+                            }}
+                          >
+                            <Smartphone className="h-3.5 w-3.5" /> Effectuer le paiement
+                          </Button>
+                        ) : null}
+                        {item.paymentStatus === 'pending' &&
                         item.paymentMethod === 'sebpay' &&
                         sebpayConfig.enabled &&
                         sebpayConfig.configured ? (
@@ -515,7 +536,7 @@ export default function UserDashboard() {
                             ) : (
                               <Smartphone className="h-3.5 w-3.5" />
                             )}
-                            Payer via SEBPAY
+                            Effectuer le paiement
                           </Button>
                         ) : null}
                         <span>{formatDateTime(item.createdAt)}</span>
@@ -563,7 +584,7 @@ export default function UserDashboard() {
                         <p className="text-lg font-black text-primary">{formatPrice(order.total)}</p>
                         <p className="text-xs text-muted-foreground">
                           <CreditCard className="mr-1 inline h-3 w-3" />
-                          {PAYMENT_METHOD_LABELS[order.paymentMethod]}
+                          {PAYMENT_METHOD_LABELS[order.paymentMethod] || 'Mobile Money sécurisé'}
                         </p>
                       </div>
                     </div>
@@ -572,11 +593,52 @@ export default function UserDashboard() {
                         <CheckCircle2 className="h-3.5 w-3.5" /> Commande livrée
                       </p>
                     ) : null}
-                    {order.paymentStatus === 'pending' &&
-                    order.paymentMethod === 'sebpay' &&
-                    sebpayConfig.enabled &&
-                    sebpayConfig.configured ? (
-                      <div className="mt-3">
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {order.paymentStatus === 'paid' && order.items?.some(isTicketLikeItem) ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={downloadingPdfId === order._id}
+                          onClick={async () => {
+                            setDownloadingPdfId(order._id);
+                            try {
+                              await downloadOrderTicketPdf(order._id, order.orderNumber);
+                              toast.success('Téléchargement démarré', `billet-${order.orderNumber}.pdf`);
+                            } catch (err) {
+                              toast.error('Téléchargement impossible', err.message);
+                            } finally {
+                              setDownloadingPdfId('');
+                            }
+                          }}
+                        >
+                          {downloadingPdfId === order._id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          Télécharger billet PDF
+                        </Button>
+                      ) : null}
+                      {order.paymentStatus === 'pending' &&
+                      order.paymentMethod !== 'cash_on_delivery' &&
+                      order.paymentMethod !== 'sebpay' &&
+                      inlineConfig.enabled &&
+                      inlineConfig.publicKey &&
+                      inlineConfig.checkoutEndpoint ? (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setPayingInline({ orderId: order.orderNumber, amount: order.total });
+                            setPaymentModalOpen(true);
+                          }}
+                        >
+                          <Smartphone className="h-3.5 w-3.5" /> Effectuer le paiement
+                        </Button>
+                      ) : null}
+                      {order.paymentStatus === 'pending' &&
+                      order.paymentMethod === 'sebpay' &&
+                      sebpayConfig.enabled &&
+                      sebpayConfig.configured ? (
                         <Button
                           size="sm"
                           disabled={payingSebpayId === order.orderNumber}
@@ -587,10 +649,10 @@ export default function UserDashboard() {
                           ) : (
                             <Smartphone className="h-3.5 w-3.5" />
                           )}
-                          Payer via SEBPAY
+                          Effectuer le paiement
                         </Button>
-                      </div>
-                    ) : null}
+                      ) : null}
+                    </div>
                   </div>
                 );
               })}
@@ -598,6 +660,30 @@ export default function UserDashboard() {
           )}
         </div>
       )}
+
+      {payingInline ? (
+        <MobilePaymentOverlay
+          open={paymentModalOpen}
+          endpoint={inlineConfig.checkoutEndpoint}
+          publicKey={inlineConfig.publicKey}
+          amount={payingInline.amount}
+          currency={inlineConfig.currency || 'XOF'}
+          orderId={payingInline.orderId}
+          onSuccess={() => {
+            setPaymentModalOpen(false);
+            setPayingInline(null);
+            toast.success('Paiement confirmé !', payingInline.orderId);
+            load(true);
+          }}
+          onClose={() => {
+            setPaymentModalOpen(false);
+            setPayingInline(null);
+          }}
+          onError={(err) => {
+            toast.error('Paiement non confirmé', err.message);
+          }}
+        />
+      ) : null}
 
     </div>
   );

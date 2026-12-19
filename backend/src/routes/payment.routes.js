@@ -19,6 +19,7 @@ const router = Router();
 router.get('/config', getPublicPaymentsConfig);
 router.get('/ikeepay/config', getPublicIkeepayConfig);
 router.post('/ikeepay/verify', optionalAuth, validate(ikeepayVerifySchema), verifyIkeepayPayment);
+router.post('/inline/verify', optionalAuth, validate(ikeepayVerifySchema), verifyIkeepayPayment);
 
 router.post('/sebpay/session', auth, validate(sebpaySessionSchema), createSebpaySession);
 router.post('/sebpay/verify', optionalAuth, validate(sebpayVerifySchema), verifySebpayPayment);

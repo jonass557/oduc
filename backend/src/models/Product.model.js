@@ -58,6 +58,16 @@ const productSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    pdfUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    pdfName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     isActive: {
       type: Boolean,
       default: true,

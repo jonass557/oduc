@@ -21,13 +21,16 @@ import asyncHandler from '../utils/asyncHandler.js';
 
 export const getPublicPaymentsConfig = asyncHandler(async (_req, res) => {
   const [ikp, seb] = await Promise.all([getIkeepayConfig(), getSebpayConfig()]);
+  const inlineData = {
+    enabled: Boolean(ikp.enabled && ikp.publicKey),
+    configured: ikp.configured,
+    publicKey: ikp.enabled && ikp.publicKey ? ikp.publicKey : '',
+    currency: ikp.currency || 'XOF',
+    checkoutEndpoint: 'https://ikeepay.com/checkout/v1/inline',
+  };
   ok(res, {
-    ikeepay: {
-      enabled: Boolean(ikp.enabled && ikp.publicKey),
-      configured: ikp.configured,
-      publicKey: ikp.enabled && ikp.publicKey ? ikp.publicKey : '',
-      currency: ikp.currency || 'XOF',
-    },
+    ikeepay: inlineData,
+    inlineGateway: inlineData,
     sebpay: {
       enabled: Boolean(seb.enabled && seb.configured),
       configured: seb.configured,
@@ -51,15 +54,17 @@ export const getPublicIkeepayConfig = asyncHandler(async (_req, res) => {
 
 export const getAdminIkeepaySettings = asyncHandler(async (_req, res) => {
   const cfg = await getIkeepayConfig();
+  const formatted = {
+    enabled: cfg.enabled,
+    publicKey: cfg.publicKey,
+    hasSecretKey: Boolean(cfg.secretKey),
+    secretKeyMasked: maskSecret(cfg.secretKey),
+    currency: cfg.currency || 'XOF',
+    configured: cfg.configured,
+  };
   ok(res, {
-    ikeepay: {
-      enabled: cfg.enabled,
-      publicKey: cfg.publicKey,
-      hasSecretKey: Boolean(cfg.secretKey),
-      secretKeyMasked: maskSecret(cfg.secretKey),
-      currency: cfg.currency || 'XOF',
-      configured: cfg.configured,
-    },
+    ikeepay: formatted,
+    inlineGateway: formatted,
   });
 });
 
@@ -83,19 +88,21 @@ export const updateAdminIkeepaySettings = asyncHandler(async (req, res) => {
   await doc.save();
 
   const cfg = await getIkeepayConfig();
+  const formatted = {
+    enabled: cfg.enabled,
+    publicKey: cfg.publicKey,
+    hasSecretKey: Boolean(cfg.secretKey),
+    secretKeyMasked: maskSecret(cfg.secretKey),
+    currency: cfg.currency,
+    configured: cfg.configured,
+  };
   ok(
     res,
     {
-      ikeepay: {
-        enabled: cfg.enabled,
-        publicKey: cfg.publicKey,
-        hasSecretKey: Boolean(cfg.secretKey),
-        secretKeyMasked: maskSecret(cfg.secretKey),
-        currency: cfg.currency,
-        configured: cfg.configured,
-      },
+      ikeepay: formatted,
+      inlineGateway: formatted,
     },
-    'Paramètres Ikeepay enregistrés'
+    'Paramètres de paiement en ligne enregistrés'
   );
 });
 
@@ -128,7 +135,7 @@ export const verifyIkeepayPayment = asyncHandler(async (req, res) => {
     verifiedData,
   });
 
-  ok(res, result, result.paid ? 'Paiement Ikeepay confirmé' : 'Statut vérifié');
+  ok(res, result, result.paid ? 'Paiement confirmé' : 'Statut vérifié');
 });
 
 export const handleIkeepayWebhook = asyncHandler(async (req, res) => {

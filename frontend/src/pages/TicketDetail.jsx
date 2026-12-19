@@ -16,6 +16,8 @@ import {
   Loader2,
   Sparkles,
   FileText,
+  Globe,
+  Clock,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -27,6 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import Reveal from '@/components/Reveal';
+import MobilePaymentOverlay from '@/components/MobilePaymentOverlay';
 import AuthRequiredModal from '@/components/AuthRequiredModal';
 import { downloadTicketPdf } from '@/lib/downloadTicketPdf';
 import { assetUrl } from '@/lib/assetUrl';
@@ -53,11 +56,23 @@ export default function TicketDetailPage() {
   const [operator, setOperator] = useState('mtn');
   const [mobileMoneyPhone, setMobileMoneyPhone] = useState('');
 
-  const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
-  const [payChannel, setPayChannel] = useState('mobile_money'); // 'mobile_money' | 'sebpay'
+  const [inlineConfig, setInlineConfig] = useState({
+    enabled: false,
+    publicKey: '',
+    currency: 'XOF',
+    checkoutEndpoint: '',
+  });
+  const [sebpayConfig, setSebpayConfig] = useState({
+    enabled: false,
+    configured: false,
+    currency: 'XOF',
+  });
+  const [payChannel, setPayChannel] = useState('mobile_money'); // 'online' | 'sebpay' | 'mobile_money'
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [pendingOrder, setPendingOrder] = useState(null);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [purchased, setPurchased] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -68,13 +83,21 @@ export default function TicketDetailPage() {
     try {
       const [ticketRes, payRes] = await Promise.all([
         api.get(`/tickets/${id}`),
-        api.get('/payments/config').catch(() => ({ data: { data: { sebpay: {} } } })),
+        api.get('/payments/config').catch(() => ({ data: { data: { inlineGateway: {}, sebpay: {} } } })),
       ]);
       const t = ticketRes.data.data.ticket;
       setTicket(t);
+      const inline = payRes.data.data?.inlineGateway || {};
       const seb = payRes.data.data?.sebpay || {};
+      setInlineConfig(inline);
       setSebpayConfig(seb);
-      setPayChannel(seb.enabled && seb.configured ? 'sebpay' : 'mobile_money');
+      if (seb.enabled && seb.configured) {
+        setPayChannel('sebpay');
+      } else if (inline.enabled && inline.publicKey && inline.checkoutEndpoint) {
+        setPayChannel('online');
+      } else {
+        setPayChannel('mobile_money');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -127,6 +150,9 @@ export default function TicketDetailPage() {
   const soldOut = ticket.quantity <= 0;
   const maxQty = Math.max(1, Math.min(20, ticket.quantity || 1));
   const total = (ticket.price || 0) * quantity;
+  const inlineActive = Boolean(
+    inlineConfig.enabled && inlineConfig.publicKey && inlineConfig.checkoutEndpoint
+  );
   const sebpayActive = Boolean(sebpayConfig.enabled && sebpayConfig.configured);
 
   const executePurchase = async (authUser = null) => {
@@ -134,18 +160,23 @@ export default function TicketDetailPage() {
       fullName.trim() ||
       (authUser ? `${authUser.firstName || ''} ${authUser.lastName || ''}`.trim() : '');
     const buyerEmail = email.trim() || authUser?.email || '';
-    const mmPhone = mobileMoneyPhone.trim() || phone.trim() || authUser?.phone || '';
-    const buyerPhone = phone.trim() || mmPhone;
+    const buyerPhone = phone.trim() || mobileMoneyPhone.trim() || authUser?.phone || '';
+    const mmPhone = mobileMoneyPhone.trim() || buyerPhone;
 
-    const useSebpay = payChannel === 'sebpay' && sebpayActive;
+    const activeMethod =
+      payChannel === 'sebpay' && sebpayActive
+        ? 'sebpay'
+        : payChannel === 'online' && inlineActive
+          ? 'online'
+          : 'mobile_money';
 
     setSubmitting(true);
     setFormError('');
     try {
       const res = await api.post(`/tickets/${ticket._id}/purchase`, {
         quantity,
-        paymentMethod: useSebpay ? 'sebpay' : 'mobile_money',
-        mobileMoneyOperator: operator,
+        paymentMethod: activeMethod,
+        mobileMoneyOperator: activeMethod === 'mobile_money' ? operator : activeMethod,
         mobileMoneyPhone: mmPhone,
         buyer: {
           fullName: buyerName,
@@ -161,7 +192,7 @@ export default function TicketDetailPage() {
           : prev
       );
 
-      if (useSebpay) {
+      if (activeMethod === 'sebpay') {
         const sessRes = await api.post('/payments/sebpay/session', {
           orderId: ticketOrder.ticketCode,
           origin: window.location.origin,
@@ -174,11 +205,17 @@ export default function TicketDetailPage() {
         return;
       }
 
+      if (activeMethod === 'online') {
+        setPendingOrder(ticketOrder);
+        setPaymentModalOpen(true);
+        return;
+      }
+
       setPurchased(ticketOrder);
       toast.success('Billet payé et généré !', `Code : ${ticketOrder.ticketCode}`);
     } catch (err) {
       setFormError(err.message);
-      toast.error('Achat impossible', err.message);
+      toast.error('Paiement impossible', err.message);
     } finally {
       setSubmitting(false);
     }
@@ -197,9 +234,9 @@ export default function TicketDetailPage() {
       setFormError('Veuillez saisir une adresse email valide pour recevoir votre billet PDF.');
       return;
     }
-    const effectivePhone = (mobileMoneyPhone || phone).trim();
+    const effectivePhone = (phone || mobileMoneyPhone).trim();
     if (effectivePhone.length < 6) {
-      setFormError('Veuillez saisir votre numéro Mobile Money.');
+      setFormError('Veuillez saisir votre numéro de téléphone.');
       return;
     }
 
@@ -303,7 +340,7 @@ export default function TicketDetailPage() {
           </div>
         </Reveal>
 
-        {/* Panneau d'achat ou confirmation */}
+        {/* Panneau d'achat, attente paiement ou confirmation avec téléchargement PDF */}
         <Reveal delay={100} className="rounded-3xl border border-border/70 bg-card p-6 shadow-soft sm:p-8">
           {purchased ? (
             <div className="space-y-6">
@@ -311,9 +348,9 @@ export default function TicketDetailPage() {
                 <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-500/15 text-emerald-600">
                   <CheckCircle2 className="h-9 w-9" />
                 </span>
-                <h2 className="mt-4 text-2xl font-black tracking-tight">Billet payé et confirmé !</h2>
+                <h2 className="mt-4 text-2xl font-black tracking-tight">Paiement confirmé !</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Votre e-ticket PDF est prêt. Téléchargez-le ci-dessous dès maintenant.
+                  Votre e-ticket PDF est prêt. Téléchargez-le immédiatement ci-dessous.
                 </p>
               </div>
 
@@ -345,7 +382,7 @@ export default function TicketDetailPage() {
                   <div>
                     <p className="text-xs text-muted-foreground">Référence</p>
                     <p className="font-mono text-xs font-bold">
-                      {purchased.paymentReference || purchased.sebpayTransactionId || '—'}
+                      {purchased.sebpayTransactionId || purchased.paymentReference || purchased.ticketCode}
                     </p>
                   </div>
                 </div>
@@ -356,7 +393,7 @@ export default function TicketDetailPage() {
                 <span>
                   {purchased.emailSent
                     ? `Votre billet PDF a été envoyé immédiatement à ${purchased.buyer?.email}.`
-                    : `Votre billet PDF est prêt pour ${purchased.buyer?.email} : utilisez le bouton de téléchargement ci-dessous.`}
+                    : `Votre billet PDF est prêt pour ${purchased.buyer?.email} : téléchargez-le ci-dessous.`}
                 </span>
               </div>
 
@@ -388,12 +425,36 @@ export default function TicketDetailPage() {
                 </Button>
               </div>
             </div>
+          ) : pendingOrder ? (
+            <div className="space-y-5 py-6 text-center">
+              <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-500/15 text-amber-600">
+                <Clock className="h-8 w-8" />
+              </span>
+              <h2 className="text-xl font-black">Paiement en attente</h2>
+              <p className="text-sm text-muted-foreground">
+                Votre réservation{' '}
+                <span className="font-mono font-bold text-foreground">
+                  {pendingOrder.ticketCode}
+                </span>{' '}
+                ({formatPrice(pendingOrder.total)}) attend votre règlement pour débloquer le
+                téléchargement du billet PDF.
+              </p>
+              <div className="flex flex-wrap justify-center gap-3 pt-2">
+                <Button size="lg" onClick={() => setPaymentModalOpen(true)}>
+                  <Smartphone className="h-4 w-4" />
+                  Effectuer le paiement
+                </Button>
+                <Button variant="outline" size="lg" onClick={() => setPendingOrder(null)}>
+                  Modifier
+                </Button>
+              </div>
+            </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
                 <h2 className="text-xl font-black">Acheter ce billet par Mobile Money</h2>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Remplissez vos informations, choisissez votre opérateur et saisissez votre numéro pour valider le paiement (paiement à la livraison indisponible pour la billetterie).
+                  Remplissez vos informations puis cliquez sur <strong>Effectuer le paiement</strong> pour choisir votre pays et votre opérateur Mobile Money (paiement à la livraison indisponible pour la billetterie).
                 </p>
               </div>
 
@@ -430,88 +491,96 @@ export default function TicketDetailPage() {
                 </div>
               </div>
 
-              {/* Sélection passerelle si SEBPAY activé */}
-              {sebpayActive ? (
-                <div>
-                  <Label className="mb-2 block">Mode de règlement Mobile Money</Label>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => setPayChannel('sebpay')}
-                      className={cn(
-                        'rounded-xl border p-3 text-left text-xs transition-all',
-                        payChannel === 'sebpay'
-                          ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                          : 'border-border hover:border-primary/40'
-                      )}
-                    >
-                      <p className="font-bold">SEBPAY (Paiement sécurisé)</p>
-                      <p className="mt-0.5 text-muted-foreground">MTN, Moov, Orange, Wave via SEBPAY</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPayChannel('mobile_money')}
-                      className={cn(
-                        'rounded-xl border p-3 text-left text-xs transition-all',
-                        payChannel === 'mobile_money'
-                          ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                          : 'border-border hover:border-primary/40'
-                      )}
-                    >
-                      <p className="font-bold">Mobile Money Direct</p>
-                      <p className="mt-0.5 text-muted-foreground">Sélection opérateur + numéro direct</p>
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-
-              {/* Sélection Opérateur Mobile Money (toujours visible) */}
-              <div>
-                <Label className="flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-primary" />
-                  Opérateur Mobile Money *
-                </Label>
-                <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  {DIRECT_OPERATORS.map((op) => {
-                    const active = operator === op.id;
-                    return (
+              {/* Sélection passerelle en ligne ou opérateur direct si aucune passerelle configurée */}
+              {sebpayActive || inlineActive ? (
+                <div className="space-y-2.5">
+                  {sebpayActive && inlineActive ? (
+                    <Label>Choisissez votre mode de paiement Mobile Money</Label>
+                  ) : null}
+                  <div className={cn('grid gap-2.5', sebpayActive && inlineActive ? 'sm:grid-cols-2' : 'grid-cols-1')}>
+                    {sebpayActive ? (
                       <button
-                        key={op.id}
                         type="button"
-                        onClick={() => setOperator(op.id)}
+                        onClick={() => setPayChannel('sebpay')}
                         className={cn(
-                          'rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition-all',
-                          active
-                            ? 'border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20'
-                            : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                          'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
+                          payChannel === 'sebpay'
+                            ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                            : 'border-border hover:border-primary/40'
                         )}
                       >
-                        <span
-                          className={cn(
-                            'mx-auto mb-1.5 block h-2 w-8 rounded-full bg-gradient-to-r',
-                            op.accent
-                          )}
-                        />
-                        {op.label}
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white">
+                          <Globe className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-bold">Mobile Money via SEBPAY</p>
+                          <p className="text-xs text-muted-foreground">
+                            Choix du pays, opérateur et validation sécurisée.
+                          </p>
+                        </div>
                       </button>
-                    );
-                  })}
+                    ) : null}
+                    {inlineActive ? (
+                      <button
+                        type="button"
+                        onClick={() => setPayChannel('online')}
+                        className={cn(
+                          'flex items-center gap-3 rounded-2xl border p-4 text-left transition-all',
+                          payChannel === 'online'
+                            ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
+                            : 'border-border hover:border-primary/40'
+                        )}
+                      >
+                        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 text-white">
+                          <Globe className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-bold">Paiement Mobile Money (Multi-pays)</p>
+                          <p className="text-xs text-muted-foreground">
+                            Sélectionnez votre pays puis MTN, Orange, Moov, Wave…
+                          </p>
+                        </div>
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-
-              {/* Numéro Mobile Money + Coordonnées acheteur */}
-              <div className="grid gap-4 sm:grid-cols-2">
+              ) : (
                 <div>
-                  <Label htmlFor="tck-mm-phone">Numéro Mobile Money *</Label>
-                  <Input
-                    id="tck-mm-phone"
-                    className="mt-1.5"
-                    placeholder="07 00 00 00 00"
-                    value={mobileMoneyPhone}
-                    onChange={(e) => setMobileMoneyPhone(e.target.value)}
-                    required
-                  />
+                  <Label className="flex items-center gap-2">
+                    <Smartphone className="h-4 w-4 text-primary" />
+                    Opérateur Mobile Money *
+                  </Label>
+                  <div className="mt-2 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                    {DIRECT_OPERATORS.map((op) => {
+                      const active = operator === op.id;
+                      return (
+                        <button
+                          key={op.id}
+                          type="button"
+                          onClick={() => setOperator(op.id)}
+                          className={cn(
+                            'rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition-all',
+                            active
+                              ? 'border-primary bg-primary/10 text-primary shadow-sm ring-2 ring-primary/20'
+                              : 'border-border bg-background text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'mx-auto mb-1.5 block h-2 w-8 rounded-full bg-gradient-to-r',
+                              op.accent
+                            )}
+                          />
+                          {op.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+              )}
+
+              {/* Coordonnées acheteur */}
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div>
                   <Label htmlFor="tck-fullname">Nom complet *</Label>
                   <Input
@@ -524,7 +593,23 @@ export default function TicketDetailPage() {
                   />
                 </div>
                 <div>
-                  <Label htmlFor="tck-email">Email (réception billet PDF) *</Label>
+                  <Label htmlFor="tck-phone">
+                    {sebpayActive || inlineActive ? 'Téléphone *' : 'Numéro Mobile Money *'}
+                  </Label>
+                  <Input
+                    id="tck-phone"
+                    className="mt-1.5"
+                    placeholder="07 00 00 00 00"
+                    value={phone}
+                    onChange={(e) => {
+                      setPhone(e.target.value);
+                      setMobileMoneyPhone(e.target.value);
+                    }}
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <Label htmlFor="tck-email">Email (réception immédiate du billet PDF) *</Label>
                   <Input
                     id="tck-email"
                     type="email"
@@ -532,17 +617,6 @@ export default function TicketDetailPage() {
                     placeholder="vous@email.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="tck-phone">Téléphone de contact *</Label>
-                  <Input
-                    id="tck-phone"
-                    className="mt-1.5"
-                    placeholder="07 00 00 00 00"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
                     required
                   />
                 </div>
@@ -571,11 +645,7 @@ export default function TicketDetailPage() {
                   ) : (
                     <>
                       <Sparkles className="h-4 w-4" />
-                      {soldOut
-                        ? 'Billet épuisé'
-                        : payChannel === 'sebpay' && sebpayActive
-                          ? `Payer ${formatPrice(total)} avec SEBPAY`
-                          : `Confirmer et payer ${formatPrice(total)}`}
+                      {soldOut ? 'Billet épuisé' : `Effectuer le paiement · ${formatPrice(total)}`}
                     </>
                   )}
                 </Button>
@@ -593,18 +663,40 @@ export default function TicketDetailPage() {
 
               {!isAuthenticated ? (
                 <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-center text-xs text-primary">
-                  Connexion ou création de compte requise au clic pour valider votre paiement et accéder à votre billet PDF.
+                  Connexion ou création de compte requise au clic pour effectuer votre paiement et télécharger votre billet PDF.
                 </p>
               ) : null}
 
               <p className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                Paiement Mobile Money requis — le paiement à la livraison n’est pas disponible pour les billets.
+                Paiement Mobile Money uniquement — téléchargement PDF immédiat après validation.
               </p>
             </form>
           )}
         </Reveal>
       </div>
+
+      {pendingOrder ? (
+        <MobilePaymentOverlay
+          open={paymentModalOpen}
+          endpoint={inlineConfig.checkoutEndpoint}
+          publicKey={inlineConfig.publicKey}
+          amount={pendingOrder.total}
+          currency={inlineConfig.currency || 'XOF'}
+          orderId={pendingOrder.ticketCode}
+          onSuccess={(result) => {
+            setPaymentModalOpen(false);
+            const confirmed = result?.record || { ...pendingOrder, paymentStatus: 'paid' };
+            setPurchased(confirmed);
+            setPendingOrder(null);
+            toast.success('Paiement confirmé !', 'Votre billet PDF est prêt au téléchargement.');
+          }}
+          onClose={() => setPaymentModalOpen(false)}
+          onError={(err) => {
+            toast.error('Paiement non confirmé', err.message);
+          }}
+        />
+      ) : null}
 
       <AuthRequiredModal
         open={authModalOpen}

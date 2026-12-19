@@ -5,6 +5,7 @@ import {
   getMyOrders,
   getOrderById,
   updateOrderStatus,
+  downloadOrderTicketPdf,
   deleteOrder,
   getStats,
 } from '../controllers/order.controller.js';
@@ -19,6 +20,7 @@ router.get('/stats', auth, admin, getStats);
 router.get('/mine', auth, getMyOrders);
 
 router.get('/', auth, admin, getOrders);
+router.get('/:id/ticket-pdf', auth, validateParams(paramsSchema), downloadOrderTicketPdf);
 router.get('/:id', auth, validateParams(paramsSchema), getOrderById);
 router.put('/:id/status', auth, admin, validateParams(paramsSchema), validate(orderStatusSchema), updateOrderStatus);
 router.delete('/:id', auth, admin, validateParams(paramsSchema), deleteOrder);

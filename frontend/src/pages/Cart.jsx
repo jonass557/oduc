@@ -4,11 +4,13 @@ import { useCart } from '@/contexts/CartContext';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import Reveal from '@/components/Reveal';
-import { formatPrice } from '@/lib/utils';
+import { formatPrice, isTicketLikeItem } from '@/lib/utils';
 import { assetUrl } from '@/lib/assetUrl';
 
 export default function CartPage() {
   const { items, count, subtotal, hasTickets, updateQuantity, removeItem, clearCart } = useCart();
+  const containsTickets = hasTickets || items.some(isTicketLikeItem);
+  const onlyTickets = items.length > 0 && items.every(isTicketLikeItem);
   const navigate = useNavigate();
 
   if (items.length === 0) {
@@ -57,8 +59,8 @@ export default function CartPage() {
       <div className="mt-8 grid gap-8 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           {items.map((item, index) => {
-            const isTicket = item.type === 'ticket';
-            const detailPath = isTicket
+            const isTicket = isTicketLikeItem(item);
+            const detailPath = item.type === 'ticket'
               ? `/billetterie/${item.slug || item.ticket}`
               : `/boutique/${item.slug}`;
             return (
@@ -146,9 +148,9 @@ export default function CartPage() {
             );
           })}
 
-          {hasTickets ? (
+          {containsTickets ? (
             <div className="rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-xs text-primary">
-              Information billetterie : les billets de concert inclus dans votre panier se règlent uniquement par Mobile Money et sont disponibles immédiatement en PDF après paiement.
+              Information billetterie : les billets de concert inclus dans votre panier se règlent uniquement par paiement Mobile Money en ligne (pas de paiement à la livraison) et sont téléchargeables immédiatement en PDF après paiement.
             </div>
           ) : null}
         </div>
@@ -165,10 +167,12 @@ export default function CartPage() {
                 <span className="text-muted-foreground">Articles ({count})</span>
                 <span className="font-semibold">{formatPrice(subtotal)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Livraison</span>
-                <span className="font-semibold">Calculée à l’étape suivante</span>
-              </div>
+              {!onlyTickets ? (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Livraison</span>
+                  <span className="font-semibold">Calculée à l’étape suivante</span>
+                </div>
+              ) : null}
               <div className="my-2 border-t border-border" />
               <div className="flex items-center justify-between text-base">
                 <span className="font-bold">Total estimé</span>
@@ -177,7 +181,7 @@ export default function CartPage() {
             </div>
 
             <Button size="lg" className="mt-6 w-full group" onClick={() => navigate('/checkout')}>
-              Passer la commande
+              {containsTickets ? 'Procéder au paiement' : 'Passer la commande'}
               <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
             </Button>
 

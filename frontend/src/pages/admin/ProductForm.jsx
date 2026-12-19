@@ -14,6 +14,9 @@ import {
   Eye,
   Save,
   Check,
+  FileText,
+  ExternalLink,
+  Trash2,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
@@ -37,6 +40,8 @@ const productSchema = z.object({
   description: z.string().min(10, 'Description trop courte'),
   shortDescription: z.string().max(250).optional(),
   image: z.string().optional(),
+  pdfUrl: z.string().optional(),
+  pdfName: z.string().optional(),
   featured: z.boolean().optional(),
   isActive: z.boolean().optional(),
 });
@@ -49,8 +54,10 @@ export default function AdminProductForm() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEdit);
   const [uploading, setUploading] = useState(false);
+  const [uploadingPdf, setUploadingPdf] = useState(false);
   const [categories, setCategories] = useState([]);
   const fileRef = useRef(null);
+  const pdfRef = useRef(null);
 
   const {
     register,
@@ -65,6 +72,8 @@ export default function AdminProductForm() {
   });
 
   const image = watch('image') || '';
+  const pdfUrl = watch('pdfUrl') || '';
+  const pdfName = watch('pdfName') || '';
 
   useEffect(() => {
     api
@@ -85,6 +94,8 @@ export default function AdminProductForm() {
           description: p.description,
           shortDescription: p.shortDescription || '',
           image: p.image || '',
+          pdfUrl: p.pdfUrl || '',
+          pdfName: p.pdfName || '',
           featured: p.featured,
           isActive: p.isActive,
         });
@@ -107,6 +118,24 @@ export default function AdminProductForm() {
       toast.error('Upload impossible', err.message);
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleUploadPdf = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPdf(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await api.post('/upload/media', formData);
+      setValue('pdfUrl', res.data.data.url, { shouldDirty: true });
+      setValue('pdfName', file.name, { shouldDirty: true });
+      toast.success('Fichier PDF téléversé', file.name);
+    } catch (err) {
+      toast.error('Upload PDF impossible', err.message);
+    } finally {
+      setUploadingPdf(false);
     }
   };
 
@@ -306,6 +335,69 @@ export default function AdminProductForm() {
                 onChange={handleUpload}
               />
               <p className="text-xs text-muted-foreground">JPG, PNG ou WebP — max 5 Mo</p>
+            </div>
+          </div>
+        </FormSection>
+
+        <FormSection
+          icon={FileText}
+          title="Billet / Fichier PDF téléchargeable (optionnel)"
+          description="Si ce produit est un billet ou document numérique, téléversez son PDF : il sera envoyé par email et téléchargeable immédiatement après paiement."
+        >
+          <div className="space-y-3">
+            {pdfUrl ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <FileText className="h-5 w-5 shrink-0 text-primary" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold">{pdfName || 'Billet PDF joint'}</p>
+                    <a
+                      href={assetUrl(pdfUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                    >
+                      Aperçu PDF <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => {
+                    setValue('pdfUrl', '', { shouldDirty: true });
+                    setValue('pdfName', '', { shouldDirty: true });
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Retirer
+                </Button>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={uploadingPdf}
+                onClick={() => pdfRef.current?.click()}
+              >
+                {uploadingPdf ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Upload className="h-4 w-4" />
+                )}
+                {pdfUrl ? 'Remplacer le PDF' : 'Uploader un billet PDF'}
+              </Button>
+              <input
+                ref={pdfRef}
+                type="file"
+                accept="application/pdf"
+                className="hidden"
+                onChange={handleUploadPdf}
+              />
+              <span className="text-xs text-muted-foreground">PDF uniquement — max 15 Mo</span>
             </div>
           </div>
         </FormSection>

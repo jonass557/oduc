@@ -29,6 +29,8 @@ router.put('/site', auth, admin, validate(siteSettingsSchema), updateAdminSiteSe
 
 router.get('/ikeepay', auth, admin, getAdminIkeepaySettings);
 router.put('/ikeepay', auth, admin, validate(ikeepaySettingsSchema), updateAdminIkeepaySettings);
+router.get('/inline-gateway', auth, admin, getAdminIkeepaySettings);
+router.put('/inline-gateway', auth, admin, validate(ikeepaySettingsSchema), updateAdminIkeepaySettings);
 
 router.get('/sebpay', auth, admin, getAdminSebpaySettings);
 router.put('/sebpay', auth, admin, validate(sebpaySettingsSchema), updateAdminSebpaySettings);

@@ -6,6 +6,8 @@ import TicketOrder from '../models/TicketOrder.model.js';
 import ConcertBanner from '../models/ConcertBanner.model.js';
 import { getIkeepayConfig } from '../services/ikeepay.service.js';
 import { getSebpayConfig } from '../services/sebpay.service.js';
+import { buildTicketPayloadFromOrder, isTicketLikeName } from '../services/email.service.js';
+import { resolveTicketPdfBuffer } from '../services/ticketPdf.service.js';
 import { ApiError } from '../utils/ApiError.js';
 import { ok, created } from '../utils/ApiResponse.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -30,7 +32,8 @@ const generateOrderNumber = async () => {
 };
 
 export const createOrder = asyncHandler(async (req, res) => {
-  const { items, customer, shippingFee = 0, paymentMethod, mobileMoneyOperator = '', mtnPhone = '' } = req.body;
+  const { items, customer, shippingFee = 0, paymentMethod: rawMethod, mobileMoneyOperator = '', mtnPhone = '' } = req.body;
+  const paymentMethod = rawMethod === 'online' ? 'ikeepay' : rawMethod;
 
   if (paymentMethod === 'ikeepay') {
     const cfg = await getIkeepayConfig();
@@ -68,6 +71,14 @@ export const createOrder = asyncHandler(async (req, res) => {
 
   const subtotal = normalizedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const total = subtotal + shippingFee;
+
+  const containsTicketProduct = normalizedItems.some((item) => isTicketLikeName(item.name));
+  if (containsTicketProduct && paymentMethod === 'cash_on_delivery') {
+    throw new ApiError(
+      400,
+      'Le paiement à la livraison n’est pas disponible pour les billets. Veuillez payer par Mobile Money.'
+    );
+  }
 
   const orderNumber = await generateOrderNumber();
 
@@ -147,6 +158,29 @@ export const deleteOrder = asyncHandler(async (req, res) => {
   const order = await Order.findByIdAndDelete(req.params.id);
   if (!order) throw new ApiError(404, 'Commande introuvable');
   ok(res, { id: order._id }, 'Commande supprimée');
+});
+
+export const downloadOrderTicketPdf = asyncHandler(async (req, res) => {
+  const order = await Order.findById(req.params.id);
+  if (!order) throw new ApiError(404, 'Commande introuvable');
+
+  const isOwner =
+    String(order.user || '') === String(req.user._id) ||
+    String(order.customer?.email || '').toLowerCase() === String(req.user.email || '').toLowerCase();
+  if (req.user.role !== 'admin' && !isOwner) {
+    throw new ApiError(403, 'Accès refusé à ce billet');
+  }
+
+  if (order.paymentStatus !== 'paid' && req.user.role !== 'admin') {
+    throw new ApiError(400, 'Veuillez d’abord effectuer le paiement avant de télécharger le billet PDF');
+  }
+
+  const payload = await buildTicketPayloadFromOrder(order);
+  const { buffer, filename } = await resolveTicketPdfBuffer(payload);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Content-Length', buffer.length);
+  res.send(buffer);
 });
 
 export const getStats = asyncHandler(async (req, res) => {

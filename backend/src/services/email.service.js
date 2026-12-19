@@ -1,6 +1,10 @@
 import nodemailer from 'nodemailer';
 import Setting from '../models/Setting.model.js';
+import Product from '../models/Product.model.js';
 import { resolveTicketPdfBuffer } from './ticketPdf.service.js';
+
+export const isTicketLikeName = (name = '') =>
+  /\b(tickets?|billets?|billetterie|pass\s+(concert|vip|vvip|standard|early))\b/i.test(String(name || ''));
 
 export const getSmtpConfig = async () => {
   const doc = await Setting.findOne({ key: 'global' }).lean();
@@ -139,5 +143,83 @@ export const sendTicketPurchaseEmail = async (ticketOrder) => {
     await ticketOrder.save().catch(() => {});
     console.error(`[EMAIL] Échec envoi billet ${ticketOrder.ticketCode}:`, err?.message);
     return { sent: false, reason: 'send-failed', error: err?.message };
+  }
+};
+
+/**
+ * Construit un pseudo-TicketOrder à partir d'une commande boutique contenant un billet
+ * (ex: "Tickets CONCERT AGN") pour la génération / téléchargement / envoi PDF.
+ */
+export const buildTicketPayloadFromOrder = async (order) => {
+  const ticketItem = (order.items || []).find((i) => isTicketLikeName(i.name)) || order.items?.[0];
+  let pdfUrl = '';
+  if (ticketItem?.product) {
+    const prod = await Product.findById(ticketItem.product).select('pdfUrl').lean().catch(() => null);
+    if (prod?.pdfUrl) pdfUrl = prod.pdfUrl;
+  }
+  const totalQty = (order.items || []).reduce((sum, i) => sum + (i.quantity || 1), 0);
+
+  return {
+    ticketCode: order.orderNumber,
+    quantity: totalQty,
+    total: order.total,
+    paymentMethod: order.paymentMethod,
+    mobileMoneyOperator: order.mobileMoneyOperator || '',
+    mobileMoneyPhone: order.mtnPhone || order.customer?.phone || '',
+    paymentReference: order.ikeepayRef || order.sebpayTransactionId || order.orderNumber,
+    ikeepayRef: order.ikeepayRef || '',
+    sebpayTransactionId: order.sebpayTransactionId || '',
+    paymentStatus: order.paymentStatus,
+    buyer: {
+      fullName: order.customer?.fullName || '',
+      email: order.customer?.email || '',
+      phone: order.customer?.phone || '',
+    },
+    ticketSnapshot: {
+      title: ticketItem?.name || `Billet ${order.orderNumber}`,
+      concertTitle: ticketItem?.name || 'Événement Oduc',
+      tier: 'Billet Officiel',
+      pdfUrl,
+    },
+  };
+};
+
+export const sendOrderTicketEmail = async (order) => {
+  if (!order || order.paymentStatus !== 'paid') return { sent: false, reason: 'not-paid' };
+  const hasTicket = (order.items || []).some((i) => isTicketLikeName(i.name));
+  if (!hasTicket) return { sent: false, reason: 'not-ticket-order' };
+
+  const to = String(order.customer?.email || '').trim();
+  if (!to) return { sent: false, reason: 'missing-email' };
+
+  const smtp = await getSmtpConfig();
+  if (!smtp.enabled || !smtp.configured) {
+    return { sent: false, reason: 'smtp-not-configured' };
+  }
+
+  try {
+    const payload = await buildTicketPayloadFromOrder(order);
+    const { buffer, filename } = await resolveTicketPdfBuffer(payload);
+    const transporter = nodemailer.createTransport({
+      host: smtp.host,
+      port: smtp.port,
+      secure: smtp.secure,
+      auth: { user: smtp.user, pass: smtp.pass },
+    });
+    const fromHeader = smtp.fromName
+      ? `"${smtp.fromName.replace(/"/g, '')}" <${smtp.fromEmail}>`
+      : smtp.fromEmail;
+
+    await transporter.sendMail({
+      from: fromHeader,
+      to,
+      subject: `Votre billet PDF — ${payload.ticketSnapshot.title} (${order.orderNumber})`,
+      text: `Bonjour ${order.customer?.fullName || ''},\n\nVotre paiement est confirmé (${order.orderNumber}). Votre billet PDF est joint à cet email.`,
+      attachments: [{ filename, content: buffer, contentType: 'application/pdf' }],
+    });
+    return { sent: true };
+  } catch (err) {
+    console.error(`[EMAIL] Échec envoi billet commande ${order.orderNumber}:`, err?.message);
+    return { sent: false, error: err?.message };
   }
 };

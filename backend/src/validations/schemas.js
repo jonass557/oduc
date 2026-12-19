@@ -30,6 +30,8 @@ export const serviceSchema = z.object({
   isPriceOnRequest: z.boolean().optional().default(false),
   image: z.string().optional().default(''),
   gallery: z.array(z.string()).optional().default([]),
+  pdfUrl: z.string().max(1000).optional().default(''),
+  pdfName: z.string().max(255).optional().default(''),
   isActive: z.boolean().optional().default(true),
   order: z.number().int().min(0).optional().default(0),
 });
@@ -57,6 +59,8 @@ export const productSchema = z.object({
   stock: z.number().int().min(0).optional().default(0),
   image: z.string().optional().default(''),
   gallery: z.array(z.string()).optional().default([]),
+  pdfUrl: z.string().max(1000).optional().default(''),
+  pdfName: z.string().max(255).optional().default(''),
   isActive: z.boolean().optional().default(true),
   featured: z.boolean().optional().default(false),
 });
@@ -76,14 +80,14 @@ export const orderSchema = z.object({
     fullName: z.string().min(2, 'Le nom complet est requis'),
     email: z.string().email('Email invalide'),
     phone: z.string().min(6, 'Le téléphone est requis'),
-    address: z.string().min(5, 'L\'adresse est requise'),
+    address: z.string().optional().default('E-ticket numérique'),
     city: z.string().optional().default(''),
     notes: z.string().max(1000).optional().default(''),
   }),
   items: z.array(orderItemSchema).min(1, 'Le panier est vide'),
   shippingFee: z.number().min(0).optional().default(0),
-  paymentMethod: z.enum(['ikeepay', 'sebpay', 'mobile_money', 'cash_on_delivery']),
-  mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'sebpay', 'ikeepay', '']).optional().default(''),
+  paymentMethod: z.enum(['ikeepay', 'online', 'sebpay', 'mobile_money', 'cash_on_delivery']),
+  mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'sebpay', 'ikeepay', 'online', '']).optional().default(''),
   mtnPhone: z.string().optional().default(''),
 });
 
@@ -145,8 +149,8 @@ export const publishToggleSchema = z.object({
 export const ticketPurchaseSchema = z
   .object({
     quantity: z.number().int().min(1, 'Quantité minimale : 1').max(20, 'Maximum 20 tickets par achat'),
-    paymentMethod: z.enum(['ikeepay', 'sebpay', 'mobile_money']).optional().default('mobile_money'),
-    mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'ikeepay', 'sebpay']).optional().default('mtn'),
+    paymentMethod: z.enum(['ikeepay', 'online', 'sebpay', 'mobile_money']).optional().default('mobile_money'),
+    mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave', 'ikeepay', 'online', 'sebpay']).optional().default('mtn'),
     mobileMoneyPhone: z.string().max(30).optional().default(''),
     buyer: z.object({
       fullName: z.string().min(2, 'Nom complet requis').max(120),

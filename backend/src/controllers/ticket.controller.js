@@ -91,11 +91,12 @@ export const deleteTicket = asyncHandler(async (req, res) => {
 export const purchaseTicket = asyncHandler(async (req, res) => {
   const {
     quantity,
-    paymentMethod = 'mobile_money',
+    paymentMethod: rawMethod = 'mobile_money',
     mobileMoneyOperator = 'mtn',
     mobileMoneyPhone = '',
     buyer,
   } = req.body;
+  const paymentMethod = rawMethod === 'online' ? 'ikeepay' : rawMethod;
 
   if (paymentMethod === 'ikeepay') {
     const cfg = await getIkeepayConfig();

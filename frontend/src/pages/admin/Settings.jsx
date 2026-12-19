@@ -53,10 +53,12 @@ export default function AdminSettings() {
   const [loading, setLoading] = useState(true);
   const [savingSite, setSavingSite] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [savingInline, setSavingInline] = useState(false);
   const [savingSeb, setSavingSeb] = useState(false);
   const [savingSmtp, setSavingSmtp] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState('');
+  const [showInlineSecret, setShowInlineSecret] = useState(false);
   const [showSebSecret, setShowSebSecret] = useState(false);
   const [showSebWebhookSecret, setShowSebWebhookSecret] = useState(false);
   const [showSmtpPass, setShowSmtpPass] = useState(false);
@@ -68,6 +70,14 @@ export default function AdminSettings() {
   const [address, setAddress] = useState('Abidjan, Côte d’Ivoire');
   const [hours, setHours] = useState('Lun – Sam : 8h – 18h');
   const [contactDestination, setContactDestination] = useState('email');
+
+  // Paramètres Passerelle Paiement Inline (Mobile Money Multi-pays)
+  const [inlineEnabled, setInlineEnabled] = useState(false);
+  const [inlinePublicKey, setInlinePublicKey] = useState('');
+  const [inlineSecretKey, setInlineSecretKey] = useState('');
+  const [inlineSecretKeyMasked, setInlineSecretKeyMasked] = useState('');
+  const [inlineHasSecretKey, setInlineHasSecretKey] = useState(false);
+  const [inlineCurrency, setInlineCurrency] = useState('XOF');
 
   // Paramètres SEBPAY
   const [sebEnabled, setSebEnabled] = useState(false);
@@ -100,8 +110,9 @@ export default function AdminSettings() {
     setLoading(true);
     setError(null);
     try {
-      const [siteRes, sebRes, smtpRes, healthRes] = await Promise.all([
+      const [siteRes, inlineRes, sebRes, smtpRes, healthRes] = await Promise.all([
         api.get('/settings/site'),
+        api.get('/settings/inline-gateway').catch(() => ({ data: { data: { inlineGateway: {} } } })),
         api.get('/settings/sebpay'),
         api.get('/settings/smtp').catch(() => ({ data: { data: { smtp: {} } } })),
         api.get('/health').catch(() => null),
@@ -116,6 +127,14 @@ export default function AdminSettings() {
       setAddress(s.address || 'Abidjan, Côte d’Ivoire');
       setHours(s.hours || 'Lun – Sam : 8h – 18h');
       setContactDestination(s.contactDestination || 'email');
+
+      const inl = inlineRes.data.data.inlineGateway || {};
+      setInlineEnabled(Boolean(inl.enabled));
+      setInlinePublicKey(inl.publicKey || '');
+      setInlineSecretKeyMasked(inl.secretKeyMasked || '');
+      setInlineHasSecretKey(Boolean(inl.hasSecretKey));
+      setInlineCurrency(inl.currency || 'XOF');
+      setInlineSecretKey('');
 
       const seb = sebRes.data.data.sebpay || {};
       setSebEnabled(Boolean(seb.enabled));
@@ -192,6 +211,38 @@ export default function AdminSettings() {
       toast.error('Enregistrement impossible', err.message);
     } finally {
       setSavingSite(false);
+    }
+  };
+
+  const handleSaveInlineGateway = async (e) => {
+    e.preventDefault();
+    if (inlineEnabled && !inlinePublicKey.trim()) {
+      toast.error('Clé publique requise', 'Veuillez saisir votre clé publique (pk_...).');
+      return;
+    }
+
+    setSavingInline(true);
+    try {
+      const payload = {
+        enabled: inlineEnabled,
+        publicKey: inlinePublicKey.trim(),
+        currency: inlineCurrency,
+      };
+      if (inlineSecretKey.trim()) payload.secretKey = inlineSecretKey.trim();
+
+      const res = await api.put('/settings/inline-gateway', payload);
+      const inl = res.data.data.inlineGateway || {};
+      setInlineEnabled(Boolean(inl.enabled));
+      setInlinePublicKey(inl.publicKey || '');
+      setInlineSecretKeyMasked(inl.secretKeyMasked || '');
+      setInlineHasSecretKey(Boolean(inl.hasSecretKey));
+      setInlineCurrency(inl.currency || 'XOF');
+      setInlineSecretKey('');
+      toast.success('Paramètres passerelle Mobile Money enregistrés');
+    } catch (err) {
+      toast.error('Enregistrement impossible', err.message);
+    } finally {
+      setSavingInline(false);
     }
   };
 
@@ -310,6 +361,22 @@ export default function AdminSettings() {
         >
           <Globe className="h-3.5 w-3.5" />
           Logo &amp; Coordonnées Contact
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('inline')}
+          className={cn(
+            'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-all',
+            tab === 'inline'
+              ? 'border-transparent bg-gradient-to-br from-brand-500 to-brand-600 text-white shadow-brand'
+              : 'border-border bg-card text-muted-foreground hover:border-primary/40 hover:text-primary'
+          )}
+        >
+          <KeyRound className="h-3.5 w-3.5" />
+          Passerelle Mobile Money
+          {inlineEnabled ? (
+            <span className="ml-1 h-2 w-2 rounded-full bg-emerald-400" title="Actif" />
+          ) : null}
         </button>
         <button
           type="button"
@@ -524,6 +591,112 @@ export default function AdminSettings() {
             </Button>
           </div>
         </form>
+      ) : tab === 'inline' ? (
+        <div className="mx-auto max-w-3xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-5 py-4 shadow-soft">
+            <div className="flex items-center gap-3">
+              {inlineEnabled && inlinePublicKey ? (
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              ) : (
+                <AlertCircle className="h-5 w-5 text-amber-500" />
+              )}
+              <div>
+                <p className="text-sm font-bold">
+                  Passerelle Mobile Money (Multi-pays) :{' '}
+                  {inlineEnabled && inlinePublicKey ? 'Active et opérationnelle' : 'Désactivée'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Ouvre la fenêtre de sélection du pays, des opérateurs Mobile Money et la validation sécurisée.
+                </p>
+              </div>
+            </div>
+            <Badge variant={inlineEnabled && inlinePublicKey ? 'success' : 'warning'}>
+              {inlineEnabled && inlinePublicKey ? 'Activée' : 'Désactivée'}
+            </Badge>
+          </div>
+
+          <form onSubmit={handleSaveInlineGateway} className="space-y-5">
+            <FormSection
+              icon={KeyRound}
+              title="Clés API Passerelle Mobile Money"
+              description="Configurez votre clé publique (pk_...) et votre clé secrète (sk_...) pour activer le tunnel multi-pays."
+            >
+              <Checkbox
+                id="inl-enabled"
+                label="Activer la passerelle Mobile Money multi-pays"
+                description="Ouvre le tunnel de sélection du pays et de paiement au clic sur « Effectuer le paiement »"
+                checked={inlineEnabled}
+                onChange={(e) => setInlineEnabled(e.target.checked)}
+              />
+
+              <div>
+                <Label htmlFor="inl-pk">Clé Publique (Public Key) *</Label>
+                <Input
+                  id="inl-pk"
+                  className="mt-1.5 font-mono text-sm"
+                  placeholder="pk_live_..."
+                  value={inlinePublicKey}
+                  onChange={(e) => setInlinePublicKey(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="inl-sk">Clé Secrète (Secret Key)</Label>
+                  {inlineHasSecretKey ? (
+                    <Badge variant="mint" className="font-mono text-[11px]">
+                      Enregistrée : {inlineSecretKeyMasked}
+                    </Badge>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Aucune clé enregistrée</span>
+                  )}
+                </div>
+                <div className="relative mt-1.5">
+                  <Input
+                    id="inl-sk"
+                    type={showInlineSecret ? 'text' : 'password'}
+                    className="pr-10 font-mono text-sm"
+                    placeholder={
+                      inlineHasSecretKey ? 'Laisser vide pour conserver la clé actuelle' : 'sk_live_...'
+                    }
+                    value={inlineSecretKey}
+                    onChange={(e) => setInlineSecretKey(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowInlineSecret((v) => !v)}
+                    aria-label={showInlineSecret ? 'Masquer' : 'Afficher'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showInlineSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-w-xs">
+                <Label htmlFor="inl-currency">Devise</Label>
+                <Select
+                  id="inl-currency"
+                  className="mt-1.5"
+                  value={inlineCurrency}
+                  onChange={(e) => setInlineCurrency(e.target.value)}
+                >
+                  <option value="XAF">XAF (FCFA — Afrique Centrale)</option>
+                  <option value="XOF">XOF (FCFA — Afrique de l’Ouest)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="EUR">EUR (€)</option>
+                </Select>
+              </div>
+            </FormSection>
+
+            <div className="flex justify-end">
+              <Button type="submit" size="lg" disabled={savingInline}>
+                {savingInline ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                Enregistrer les clés API
+              </Button>
+            </div>
+          </form>
+        </div>
       ) : tab === 'sebpay' ? (
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-card px-5 py-4 shadow-soft">

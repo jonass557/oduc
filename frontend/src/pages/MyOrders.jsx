@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, Loader2, ShoppingBag, Truck, CheckCircle2, CreditCard, Smartphone } from 'lucide-react';
+import { Package, Loader2, ShoppingBag, Truck, CheckCircle2, CreditCard, Smartphone, Download } from 'lucide-react';
 import api from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import Reveal from '@/components/Reveal';
+import MobilePaymentOverlay from '@/components/MobilePaymentOverlay';
 import { useToast } from '@/components/ui/toast';
-import { formatDateTime, formatPrice, ORDER_STATUS_META, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_META } from '@/lib/utils';
+import { downloadOrderTicketPdf } from '@/lib/downloadTicketPdf';
+import { formatDateTime, formatPrice, isTicketLikeItem, ORDER_STATUS_META, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_META } from '@/lib/utils';
 import { cn } from '@/lib/utils';
 import { assetUrl } from '@/lib/assetUrl';
 
@@ -18,8 +20,12 @@ export default function MyOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [inlineConfig, setInlineConfig] = useState({ enabled: false, publicKey: '', currency: 'XOF', checkoutEndpoint: '' });
   const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
+  const [payingOrder, setPayingOrder] = useState(null);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [payingSebpayId, setPayingSebpayId] = useState(null);
+  const [downloadingId, setDownloadingId] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -27,9 +33,10 @@ export default function MyOrdersPage() {
     try {
       const [res, payRes] = await Promise.all([
         api.get('/orders/mine'),
-        api.get('/payments/config').catch(() => ({ data: { data: { sebpay: {} } } })),
+        api.get('/payments/config').catch(() => ({ data: { data: { inlineGateway: {}, sebpay: {} } } })),
       ]);
       setOrders(res.data.data.orders);
+      setInlineConfig(payRes.data.data?.inlineGateway || {});
       setSebpayConfig(payRes.data.data?.sebpay || {});
     } catch (err) {
       setError(err.message);
@@ -211,6 +218,47 @@ export default function MyOrdersPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {order.paymentStatus === 'paid' && order.items?.some(isTicketLikeItem) ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={downloadingId === order._id}
+                          onClick={async () => {
+                            setDownloadingId(order._id);
+                            try {
+                              await downloadOrderTicketPdf(order._id, order.orderNumber);
+                              toast.success('Téléchargement démarré', `billet-${order.orderNumber}.pdf`);
+                            } catch (err) {
+                              toast.error('Téléchargement impossible', err.message);
+                            } finally {
+                              setDownloadingId('');
+                            }
+                          }}
+                        >
+                          {downloadingId === order._id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          Télécharger billet PDF
+                        </Button>
+                      ) : null}
+                      {order.paymentStatus === 'pending' &&
+                      order.paymentMethod !== 'cash_on_delivery' &&
+                      order.paymentMethod !== 'sebpay' &&
+                      inlineConfig.enabled &&
+                      inlineConfig.publicKey &&
+                      inlineConfig.checkoutEndpoint ? (
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            setPayingOrder(order);
+                            setPaymentModalOpen(true);
+                          }}
+                        >
+                          <Smartphone className="h-3.5 w-3.5" /> Effectuer le paiement
+                        </Button>
+                      ) : null}
                       {order.paymentMethod === 'sebpay' &&
                       order.paymentStatus === 'pending' &&
                       sebpayConfig.enabled &&
@@ -225,7 +273,7 @@ export default function MyOrdersPage() {
                           ) : (
                             <Smartphone className="h-3.5 w-3.5" />
                           )}
-                          Payer via SEBPAY
+                          Effectuer le paiement
                         </Button>
                       ) : null}
                     </div>
@@ -236,6 +284,30 @@ export default function MyOrdersPage() {
           })}
         </div>
       )}
+
+      {payingOrder ? (
+        <MobilePaymentOverlay
+          open={paymentModalOpen}
+          endpoint={inlineConfig.checkoutEndpoint}
+          publicKey={inlineConfig.publicKey}
+          amount={payingOrder.total}
+          currency={inlineConfig.currency || 'XOF'}
+          orderId={payingOrder.orderNumber}
+          onSuccess={() => {
+            setPaymentModalOpen(false);
+            setPayingOrder(null);
+            toast.success('Paiement confirmé !', payingOrder.orderNumber);
+            load();
+          }}
+          onClose={() => {
+            setPaymentModalOpen(false);
+            setPayingOrder(null);
+          }}
+          onError={(err) => {
+            toast.error('Paiement non confirmé', err.message);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

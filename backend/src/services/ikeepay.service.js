@@ -1,7 +1,7 @@
 import Setting from '../models/Setting.model.js';
 import Order from '../models/Order.model.js';
 import TicketOrder from '../models/TicketOrder.model.js';
-import { sendTicketPurchaseEmail } from './email.service.js';
+import { sendTicketPurchaseEmail, sendOrderTicketEmail } from './email.service.js';
 import { ApiError } from '../utils/ApiError.js';
 
 const IKEEPAY_API_BASE = 'https://api.ikeepay.com';
@@ -57,7 +57,7 @@ export const verifyIkeepayTransaction = async (reference, secretKey = '') => {
   if (!response.ok) {
     throw new ApiError(
       response.status >= 500 ? 502 : 400,
-      data?.message || `Vérification Ikeepay échouée (${response.status})`
+      data?.message || `Vérification du paiement échouée (${response.status})`
     );
   }
 
@@ -105,6 +105,8 @@ export const applyIkeepayVerification = async ({ orderId, ikeepayRef = '', verif
     await record.save();
     if (type === 'ticket') {
       await sendTicketPurchaseEmail(record);
+    } else if (type === 'order') {
+      await sendOrderTicketEmail(record);
     }
     return { type, record, paid: true, status: 'completed', ikeepayRef: ref };
   }

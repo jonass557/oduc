@@ -18,21 +18,24 @@ import {
   Download,
   Mail,
   Ticket as TicketIcon,
+  Clock,
+  Globe,
 } from 'lucide-react';
 import { useCart } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/toast';
 import api from '@/lib/api';
 import { assetUrl } from '@/lib/assetUrl';
-import { downloadTicketPdf } from '@/lib/downloadTicketPdf';
+import { downloadTicketPdf, downloadOrderTicketPdf } from '@/lib/downloadTicketPdf';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import Reveal from '@/components/Reveal';
+import MobilePaymentOverlay from '@/components/MobilePaymentOverlay';
 import AuthRequiredModal from '@/components/AuthRequiredModal';
-import { cn, formatPrice, MOBILE_MONEY_OPERATORS } from '@/lib/utils';
+import { cn, formatPrice, isTicketLikeItem, MOBILE_MONEY_OPERATORS } from '@/lib/utils';
 
 const DIRECT_OPERATORS = MOBILE_MONEY_OPERATORS.filter((op) =>
   ['mtn', 'orange', 'moov', 'wave'].includes(op.id)
@@ -45,7 +48,7 @@ const checkoutSchema = z.object({
   address: z.string().optional(),
   city: z.string().optional(),
   notes: z.string().max(1000).optional(),
-  paymentMethod: z.enum(['sebpay', 'mobile_money', 'cash_on_delivery']),
+  paymentMethod: z.enum(['sebpay', 'online', 'mobile_money', 'cash_on_delivery']),
   mobileMoneyOperator: z.enum(['mtn', 'orange', 'moov', 'wave']).default('mtn'),
   mtnPhone: z.string().optional(),
 });
@@ -54,7 +57,7 @@ const SHIPPING_FEE = 0;
 
 const STEPS = [
   { label: 'Panier', icon: ShoppingCart, done: true },
-  { label: 'Informations & paiement', icon: Truck, active: true },
+  { label: 'Informations & paiement', icon: CreditCard, active: true },
   { label: 'Confirmation', icon: CheckCircle2 },
 ];
 
@@ -64,9 +67,24 @@ export default function CheckoutPage() {
   const { user, isAuthenticated } = useAuth();
   const toast = useToast();
 
+  const containsTickets = hasTickets || items.some(isTicketLikeItem);
+  const onlyTickets = items.length > 0 && items.every(isTicketLikeItem);
+
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(null); // { order, ticketOrders }
-  const [sebpayConfig, setSebpayConfig] = useState({ enabled: false, configured: false, currency: 'XOF' });
+  const [done, setDone] = useState(null); // { order, ticketOrders, hasTicketProduct }
+  const [inlineConfig, setInlineConfig] = useState({
+    enabled: false,
+    publicKey: '',
+    currency: 'XOF',
+    checkoutEndpoint: '',
+  });
+  const [sebpayConfig, setSebpayConfig] = useState({
+    enabled: false,
+    configured: false,
+    currency: 'XOF',
+  });
+  const [pendingOnline, setPendingOnline] = useState(null); // { order, ticketOrders, reference, amount, hasTicketProduct }
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [pendingCheckoutData, setPendingCheckoutData] = useState(null);
   const [downloadingId, setDownloadingId] = useState('');
@@ -94,25 +112,34 @@ export default function CheckoutPage() {
     api
       .get('/payments/config')
       .then((res) => {
+        const inline = res.data.data?.inlineGateway || {};
         const seb = res.data.data?.sebpay || {};
+        setInlineConfig(inline);
         setSebpayConfig(seb);
         if (seb.enabled && seb.configured) {
           setValue('paymentMethod', 'sebpay');
+        } else if (inline.enabled && inline.publicKey && inline.checkoutEndpoint) {
+          setValue('paymentMethod', 'online');
         }
       })
       .catch(() => {});
   }, [setValue]);
 
+  const inlineActive = Boolean(
+    inlineConfig.enabled && inlineConfig.publicKey && inlineConfig.checkoutEndpoint
+  );
+  const sebpayActive = Boolean(sebpayConfig.enabled && sebpayConfig.configured);
+
   useEffect(() => {
-    if (hasTickets && watch('paymentMethod') === 'cash_on_delivery') {
-      setValue('paymentMethod', sebpayConfig.enabled && sebpayConfig.configured ? 'sebpay' : 'mobile_money');
+    if (containsTickets && watch('paymentMethod') === 'cash_on_delivery') {
+      setValue('paymentMethod', sebpayActive ? 'sebpay' : inlineActive ? 'online' : 'mobile_money');
     }
-  }, [hasTickets, sebpayConfig, setValue, watch]);
+  }, [containsTickets, sebpayActive, inlineActive, setValue, watch]);
 
   const paymentMethod = watch('paymentMethod');
   const mobileMoneyOperator = watch('mobileMoneyOperator');
 
-  if (items.length === 0 && !done) {
+  if (items.length === 0 && !done && !pendingOnline) {
     return (
       <div className="container py-24">
         <Reveal className="mx-auto max-w-md rounded-3xl border border-border/70 bg-card p-12 text-center shadow-soft">
@@ -136,7 +163,70 @@ export default function CheckoutPage() {
     );
   }
 
-  const handleDownloadPdf = async (ticketOrder) => {
+  // Écran d'attente si l'utilisateur ferme la fenêtre de paiement avant validation
+  if (pendingOnline && !done) {
+    return (
+      <div className="container py-20">
+        <Reveal className="mx-auto max-w-lg rounded-3xl border border-amber-500/25 bg-card p-8 text-center shadow-soft sm:p-10">
+          <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-amber-500/15 text-amber-600">
+            <Clock className="h-8 w-8" />
+          </span>
+          <h1 className="mt-5 text-2xl font-black">Paiement en attente</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Votre référence{' '}
+            <span className="font-mono font-bold text-foreground">{pendingOnline.reference}</span>{' '}
+            ({formatPrice(pendingOnline.amount)}) est prête. Cliquez ci-dessous pour sélectionner
+            votre pays, votre opérateur Mobile Money et effectuer le paiement.
+          </p>
+          <div className="mt-7 flex flex-wrap justify-center gap-3">
+            <Button size="lg" onClick={() => setPaymentModalOpen(true)}>
+              <Smartphone className="h-4 w-4" />
+              Effectuer le paiement
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <Link to={pendingOnline.ticketOrders?.length ? '/dashboard' : '/mes-commandes'}>
+                Voir mes commandes
+              </Link>
+            </Button>
+          </div>
+        </Reveal>
+
+        <MobilePaymentOverlay
+          open={paymentModalOpen}
+          endpoint={inlineConfig.checkoutEndpoint}
+          publicKey={inlineConfig.publicKey}
+          amount={pendingOnline.amount}
+          currency={inlineConfig.currency || 'XOF'}
+          orderId={pendingOnline.reference}
+          onSuccess={(result) => {
+            setPaymentModalOpen(false);
+            clearCart();
+            const confirmedOrder =
+              result?.type === 'order'
+                ? result.record || { ...pendingOnline.order, paymentStatus: 'paid' }
+                : pendingOnline.order;
+            const confirmedTickets =
+              result?.type === 'ticket' && result.record
+                ? [result.record]
+                : (pendingOnline.ticketOrders || []).map((t) => ({ ...t, paymentStatus: 'paid' }));
+            setDone({
+              order: confirmedOrder,
+              ticketOrders: confirmedTickets,
+              hasTicketProduct: pendingOnline.hasTicketProduct,
+            });
+            setPendingOnline(null);
+            toast.success('Paiement confirmé !', 'Vous pouvez maintenant télécharger votre billet.');
+          }}
+          onClose={() => setPaymentModalOpen(false)}
+          onError={(err) => {
+            toast.error('Paiement non confirmé', err.message);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const handleDownloadTicketOrderPdf = async (ticketOrder) => {
     setDownloadingId(ticketOrder._id);
     try {
       await downloadTicketPdf(ticketOrder._id, ticketOrder.ticketCode);
@@ -148,8 +238,23 @@ export default function CheckoutPage() {
     }
   };
 
+  const handleDownloadOrderTicketPdf = async (order) => {
+    setDownloadingId(order._id);
+    try {
+      await downloadOrderTicketPdf(order._id, order.orderNumber);
+      toast.success('Téléchargement démarré', `billet-${order.orderNumber}.pdf`);
+    } catch (err) {
+      toast.error('Téléchargement impossible', err.message);
+    } finally {
+      setDownloadingId('');
+    }
+  };
+
   if (done) {
-    const { order, ticketOrders = [] } = done;
+    const { order, ticketOrders = [], hasTicketProduct } = done;
+    const orderContainsTickets =
+      Boolean(hasTicketProduct) || Boolean(order?.items?.some(isTicketLikeItem));
+
     return (
       <div className="container py-20">
         <Reveal className="mx-auto max-w-xl rounded-3xl border border-primary/20 bg-gradient-to-br from-brand-50 via-background to-accent/20 p-8 shadow-soft sm:p-10">
@@ -158,16 +263,50 @@ export default function CheckoutPage() {
               <PartyPopper className="h-9 w-9" />
             </span>
             <h1 className="mt-6 text-3xl font-black tracking-tight">
-              {order ? 'Commande confirmée !' : 'Billet(s) confirmé(s) !'}
+              {ticketOrders.length > 0 || orderContainsTickets
+                ? 'Paiement validé — Billet prêt !'
+                : 'Commande confirmée !'}
             </h1>
             {order ? (
               <p className="mx-auto mt-3 max-w-md text-muted-foreground">
-                Votre commande{' '}
-                <span className="font-bold text-foreground">{order.orderNumber}</span> a bien été
-                enregistrée.
+                Référence{' '}
+                <span className="font-mono font-bold text-foreground">{order.orderNumber}</span>{' '}
+                enregistrée avec succès.
               </p>
             ) : null}
           </div>
+
+          {order && orderContainsTickets && order.paymentStatus === 'paid' ? (
+            <div className="mt-6 rounded-2xl border border-primary/25 bg-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                    Votre billet officiel PDF
+                  </p>
+                  <p className="mt-0.5 font-bold">
+                    {order.items?.find(isTicketLikeItem)?.name || order.orderNumber}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Mail className="h-3.5 w-3.5 text-primary" />
+                    Disponible immédiatement en téléchargement et envoyé à {order.customer?.email}
+                  </p>
+                </div>
+                <Button
+                  size="lg"
+                  onClick={() => handleDownloadOrderTicketPdf(order)}
+                  disabled={downloadingId === order._id}
+                  className="w-full sm:w-auto"
+                >
+                  {downloadingId === order._id ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Download className="h-4 w-4" />
+                  )}
+                  Télécharger mon billet (PDF)
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           {ticketOrders.length > 0 ? (
             <div className="mt-6 space-y-3">
@@ -193,7 +332,7 @@ export default function CheckoutPage() {
                   </div>
                   <Button
                     size="sm"
-                    onClick={() => handleDownloadPdf(tOrder)}
+                    onClick={() => handleDownloadTicketOrderPdf(tOrder)}
                     disabled={downloadingId === tOrder._id}
                   >
                     {downloadingId === tOrder._id ? (
@@ -232,6 +371,7 @@ export default function CheckoutPage() {
       const mmPhone = (data.mtnPhone || data.phone || '').trim();
       let createdOrder = null;
       const createdTickets = [];
+      const hasTicketProd = productItems.some(isTicketLikeItem);
 
       if (hasProducts) {
         const orderPayload = {
@@ -239,7 +379,7 @@ export default function CheckoutPage() {
             fullName: data.fullName,
             email: data.email,
             phone: data.phone,
-            address: data.address?.trim() || 'Abidjan',
+            address: data.address?.trim() || 'E-ticket numérique',
             city: data.city || '',
             notes: data.notes || '',
           },
@@ -253,23 +393,26 @@ export default function CheckoutPage() {
           shippingFee: SHIPPING_FEE,
           paymentMethod: data.paymentMethod,
           mobileMoneyOperator:
-            data.paymentMethod === 'mobile_money' || data.paymentMethod === 'sebpay'
-              ? data.mobileMoneyOperator
-              : '',
-          mtnPhone:
-            data.paymentMethod === 'mobile_money' || data.paymentMethod === 'sebpay' ? mmPhone : '',
+            data.paymentMethod === 'mobile_money' ? data.mobileMoneyOperator : '',
+          mtnPhone: data.paymentMethod === 'mobile_money' ? mmPhone : data.phone,
         };
         const res = await api.post('/orders', orderPayload);
         createdOrder = res.data.data.order;
       }
 
       if (hasTickets) {
-        const ticketMethod = data.paymentMethod === 'sebpay' ? 'sebpay' : 'mobile_money';
+        const ticketMethod =
+          data.paymentMethod === 'sebpay'
+            ? 'sebpay'
+            : data.paymentMethod === 'online'
+              ? 'online'
+              : 'mobile_money';
         for (const tItem of ticketItems) {
           const tRes = await api.post(`/tickets/${tItem.ticket}/purchase`, {
             quantity: tItem.quantity,
             paymentMethod: ticketMethod,
-            mobileMoneyOperator: data.mobileMoneyOperator,
+            mobileMoneyOperator:
+              ticketMethod === 'mobile_money' ? data.mobileMoneyOperator : ticketMethod,
             mobileMoneyPhone: mmPhone || data.phone,
             buyer: {
               fullName: data.fullName,
@@ -295,26 +438,39 @@ export default function CheckoutPage() {
         return;
       }
 
+      if (data.paymentMethod === 'online') {
+        const primaryRef = createdOrder?.orderNumber || createdTickets[0]?.ticketCode;
+        setPendingOnline({
+          order: createdOrder,
+          ticketOrders: createdTickets,
+          reference: primaryRef,
+          amount: total,
+          hasTicketProduct: hasTicketProd,
+        });
+        setPaymentModalOpen(true);
+        return;
+      }
+
       clearCart();
-      setDone({ order: createdOrder, ticketOrders: createdTickets });
+      setDone({ order: createdOrder, ticketOrders: createdTickets, hasTicketProduct: hasTicketProd });
       toast.success(
         createdOrder ? 'Commande confirmée !' : 'Billet(s) confirmé(s) !',
         createdOrder ? `Commande ${createdOrder.orderNumber}` : `${createdTickets.length} billet(s) prêt(s)`
       );
     } catch (err) {
-      toast.error('Échec de la commande', err.message);
+      toast.error('Échec du paiement', err.message);
     } finally {
       setSubmitting(false);
     }
   };
 
   const onSubmit = async (data) => {
-    if (hasProducts && (!data.address || data.address.trim().length < 5)) {
+    if (!onlyTickets && hasProducts && (!data.address || data.address.trim().length < 5)) {
       setError('address', { message: 'Adresse de livraison requise (5 caractères minimum)' });
       return;
     }
 
-    if (data.paymentMethod === 'mobile_money' || data.paymentMethod === 'sebpay') {
+    if (data.paymentMethod === 'mobile_money') {
       const num = (data.mtnPhone || '').trim();
       if (num.length < 6) {
         setError('mtnPhone', { message: 'Veuillez saisir votre numéro Mobile Money' });
@@ -330,26 +486,40 @@ export default function CheckoutPage() {
     await submitOrder(data);
   };
 
-  const sebpayActive = Boolean(sebpayConfig.enabled && sebpayConfig.configured);
+  const hasAnyOnlineGateway = sebpayActive || inlineActive;
 
   const paymentOptions = [
     ...(sebpayActive
       ? [
           {
             value: 'sebpay',
-            icon: Smartphone,
-            title: 'Mobile Money via SEBPAY (Paiement sécurisé)',
-            text: 'MTN MoMo, Orange Money, Moov Money, Wave — validation sécurisée en ligne',
+            icon: Globe,
+            title: 'Paiement Mobile Money (SEBPAY)',
+            text: 'Sélectionnez votre pays et votre opérateur (MTN, Orange, Moov, Wave…)',
           },
         ]
       : []),
-    {
-      value: 'mobile_money',
-      icon: Smartphone,
-      title: 'Mobile Money',
-      text: 'Choisissez votre opérateur (MTN, Orange, Moov, Wave) et saisissez votre numéro',
-    },
-    ...(!hasTickets
+    ...(inlineActive
+      ? [
+          {
+            value: 'online',
+            icon: Globe,
+            title: 'Paiement Mobile Money (Multi-pays)',
+            text: 'Choisissez votre pays puis votre opérateur (MTN, Orange, Moov, Wave…) et validez votre paiement',
+          },
+        ]
+      : []),
+    ...(!hasAnyOnlineGateway
+      ? [
+          {
+            value: 'mobile_money',
+            icon: Smartphone,
+            title: 'Mobile Money',
+            text: 'Choisissez votre opérateur (MTN, Orange, Moov, Wave) et saisissez votre numéro',
+          },
+        ]
+      : []),
+    ...(!containsTickets
       ? [
           {
             value: 'cash_on_delivery',
@@ -361,6 +531,8 @@ export default function CheckoutPage() {
       : []),
   ];
 
+  const isCashOnDelivery = paymentMethod === 'cash_on_delivery';
+
   return (
     <div className="container py-12">
       <Button asChild variant="ghost" size="sm" className="-ml-3 mb-6 text-muted-foreground">
@@ -369,7 +541,9 @@ export default function CheckoutPage() {
         </Link>
       </Button>
 
-      <h1 className="text-3xl font-black tracking-tight">Finaliser la commande</h1>
+      <h1 className="text-3xl font-black tracking-tight">
+        {onlyTickets ? 'Paiement de vos billets' : 'Finaliser la commande'}
+      </h1>
 
       <ol className="mt-8 flex flex-wrap items-center gap-3 sm:gap-6">
         {STEPS.map((step, index) => (
@@ -406,10 +580,10 @@ export default function CheckoutPage() {
           <Reveal className="rounded-2xl border border-border/70 bg-card p-6 shadow-soft">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                <Truck className="h-5 w-5" />
+                {onlyTickets ? <TicketIcon className="h-5 w-5" /> : <Truck className="h-5 w-5" />}
               </span>
               <h2 className="text-lg font-bold">
-                {hasProducts ? 'Informations de livraison' : 'Informations pour vos billets PDF'}
+                {onlyTickets ? 'Informations du participant (envoi billet PDF)' : 'Informations de livraison'}
               </h2>
             </div>
 
@@ -422,7 +596,7 @@ export default function CheckoutPage() {
                 )}
               </div>
               <div>
-                <Label>Email {hasTickets ? '(réception billets PDF)' : ''} *</Label>
+                <Label>Email {containsTickets ? '(réception billet PDF)' : ''} *</Label>
                 <Input className="mt-1.5" type="email" placeholder="jean@email.com" {...register('email')} />
                 {errors.email && (
                   <p className="mt-1 text-xs text-destructive">{errors.email.message}</p>
@@ -435,7 +609,7 @@ export default function CheckoutPage() {
                   <p className="mt-1 text-xs text-destructive">{errors.phone.message}</p>
                 )}
               </div>
-              {hasProducts ? (
+              {!onlyTickets ? (
                 <>
                   <div>
                     <Label>Ville</Label>
@@ -472,9 +646,9 @@ export default function CheckoutPage() {
               </span>
               <div>
                 <h2 className="text-lg font-bold">Mode de paiement</h2>
-                {hasTickets ? (
+                {containsTickets ? (
                   <p className="text-xs text-muted-foreground">
-                    Pour la billetterie, seul le paiement Mobile Money est autorisé (pas de paiement à la livraison).
+                    Pour les billets, le règlement s’effectue exclusivement par paiement Mobile Money en ligne.
                   </p>
                 ) : null}
               </div>
@@ -522,7 +696,20 @@ export default function CheckoutPage() {
               })}
             </div>
 
-            {(paymentMethod === 'mobile_money' || paymentMethod === 'sebpay') && (
+            {paymentMethod === 'online' && (
+              <div className="mt-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 text-xs text-muted-foreground">
+                <p className="font-semibold text-foreground">
+                  Étape suivante : sélection du pays et de votre opérateur Mobile Money
+                </p>
+                <p className="mt-1">
+                  En cliquant sur <strong>Effectuer le paiement</strong>, la fenêtre sécurisée
+                  s’ouvrira pour choisir votre pays, votre opérateur et saisir votre numéro afin de
+                  valider la transaction.
+                </p>
+              </div>
+            )}
+
+            {paymentMethod === 'mobile_money' && (
               <div className="animate-fade-down mt-6 space-y-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5">
                 <div>
                   <Label className="flex items-center gap-2 text-sm font-bold">
@@ -574,7 +761,7 @@ export default function CheckoutPage() {
 
             <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
               <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-              Vos informations sont utilisées uniquement pour traiter et valider votre paiement.
+              Paiement 100 % sécurisé. Après validation, votre billet PDF est immédiatement téléchargeable.
             </p>
           </Reveal>
         </div>
@@ -585,7 +772,7 @@ export default function CheckoutPage() {
 
             <div className="no-scrollbar mt-5 max-h-64 space-y-3 overflow-auto pr-1">
               {items.map((item) => {
-                const isTicket = item.type === 'ticket';
+                const isTicket = isTicketLikeItem(item);
                 return (
                   <div key={item.key || item.product || item.ticket} className="flex items-center gap-3 text-sm">
                     <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-muted">
@@ -621,7 +808,7 @@ export default function CheckoutPage() {
                 <span className="text-muted-foreground">Sous-total</span>
                 <span className="font-semibold">{formatPrice(subtotal)}</span>
               </div>
-              {hasProducts ? (
+              {!onlyTickets ? (
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Livraison</span>
                   <span className="font-semibold text-emerald-600">
@@ -634,7 +821,7 @@ export default function CheckoutPage() {
             <div className="my-3 border-t border-border" />
 
             <div className="flex items-center justify-between">
-              <span className="font-bold">Total</span>
+              <span className="font-bold">Total à payer</span>
               <span className="text-xl font-black text-primary">{formatPrice(total)}</span>
             </div>
 
@@ -643,7 +830,7 @@ export default function CheckoutPage() {
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <>
-                  Confirmer la commande
+                  {isCashOnDelivery ? 'Confirmer la commande' : 'Effectuer le paiement'}
                   <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
                 </>
               )}
@@ -656,7 +843,7 @@ export default function CheckoutPage() {
             ) : null}
 
             <p className="mt-4 text-center text-xs text-muted-foreground">
-              En confirmant, vous acceptez nos conditions de vente.
+              En continuant, vous acceptez nos conditions de vente.
             </p>
           </Reveal>
         </div>

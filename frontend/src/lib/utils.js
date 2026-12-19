@@ -31,9 +31,16 @@ export const ORDER_STATUS_META = {
 
 export const PAYMENT_METHOD_LABELS = {
   sebpay: 'SEBPAY (Mobile Money)',
-  ikeepay: 'Mobile Money en ligne',
+  online: 'Paiement Mobile Money sécurisé',
   mobile_money: 'Mobile Money',
   cash_on_delivery: 'Paiement à la livraison',
+};
+
+export const isTicketLikeItem = (item) => {
+  if (!item) return false;
+  if (item.type === 'ticket') return true;
+  const text = `${item.name || ''} ${item.title || ''} ${item.category?.name || ''} ${item.categoryName || ''}`;
+  return /\b(tickets?|billets?|billetterie|pass\s+(concert|vip|vvip|standard|early))\b/i.test(text);
 };
 
 export const PAYMENT_STATUS_META = {
