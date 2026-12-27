@@ -96,34 +96,62 @@ export default function HomePage() {
   const [counts, setCounts] = useState({ products: 0, services: 0, categories: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [servicesError, setServicesError] = useState(null);
+  const [productsError, setProductsError] = useState(null);
+  const [ticketsError, setTicketsError] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setServicesError(null);
+    setProductsError(null);
+    setTicketsError(null);
     try {
       const [servicesRes, productsRes, categoriesRes, homeBannersRes, ticketBannersRes, ticketsRes] =
-        await Promise.all([
+        await Promise.allSettled([
           api.get('/services?active=true'),
           api.get('/products?featured=true'),
           api.get('/categories?active=true'),
-          api
-            .get('/concert-banners?placement=home')
-            .catch(() => ({ data: { data: { banners: [] } } })),
-          api
-            .get('/concert-banners?placement=tickets')
-            .catch(() => ({ data: { data: { banners: [] } } })),
-          api.get('/tickets').catch(() => ({ data: { data: { tickets: [] } } })),
+          api.get('/concert-banners?placement=home'),
+          api.get('/concert-banners?placement=tickets'),
+          api.get('/tickets'),
         ]);
 
-      const allServices = servicesRes.data.data.services || [];
-      const featuredProducts = productsRes.data.data.products || [];
-      const allCategories = categoriesRes.data.data.categories || [];
+      const allServices =
+        servicesRes.status === 'fulfilled' ? servicesRes.value.data?.data?.services || [] : [];
+      const featuredProducts =
+        productsRes.status === 'fulfilled' ? productsRes.value.data?.data?.products || [] : [];
+      const allCategories =
+        categoriesRes.status === 'fulfilled' ? categoriesRes.value.data?.data?.categories || [] : [];
+
+      if (servicesRes.status === 'rejected') {
+        setServicesError(servicesRes.reason?.message || 'Impossible de charger les services.');
+      }
+      if (productsRes.status === 'rejected') {
+        const msg =
+          productsRes.reason?.message || 'Impossible de charger la boutique pour le moment.';
+        setProductsError(msg);
+        setError(msg);
+      }
+      if (ticketsRes.status === 'rejected') {
+        setTicketsError(
+          ticketsRes.reason?.message || 'Impossible de charger la billetterie pour le moment.'
+        );
+      }
 
       setServices(allServices);
       setProducts(featuredProducts);
-      setHomeBanners(homeBannersRes.data.data.banners || []);
-      setConcertBanners(ticketBannersRes.data.data.banners || []);
-      setConcertTickets(ticketsRes.data.data.tickets || []);
+      setHomeBanners(
+        homeBannersRes.status === 'fulfilled' ? homeBannersRes.value.data?.data?.banners || [] : []
+      );
+      setConcertBanners(
+        ticketBannersRes.status === 'fulfilled'
+          ? ticketBannersRes.value.data?.data?.banners || []
+          : []
+      );
+      setConcertTickets(
+        ticketsRes.status === 'fulfilled' ? ticketsRes.value.data?.data?.tickets || [] : []
+      );
       setCounts({
         products: featuredProducts.length,
         services: allServices.length,
@@ -361,6 +389,15 @@ export default function HomePage() {
                 <Skeleton key={i} className="h-72 rounded-2xl" />
               ))}
             </div>
+          ) : servicesError ? (
+            <div className="mt-12 flex flex-col items-center gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-10 text-center">
+              <p className="text-sm text-destructive">
+                Impossible de charger les services pour le moment.
+              </p>
+              <Button variant="outline" onClick={load}>
+                <Loader2 className="mr-2 h-4 w-4" /> Réessayer
+              </Button>
+            </div>
           ) : servicesToShow.length === 0 ? (
             <div className="mt-12 rounded-2xl border border-border/70 bg-card p-12 text-center shadow-soft">
               <Briefcase className="mx-auto h-10 w-10 text-muted-foreground" />
@@ -390,6 +427,9 @@ export default function HomePage() {
       <ConcertSection
         banners={concertBanners}
         tickets={concertTickets}
+        loading={loading}
+        error={ticketsError}
+        onRetry={load}
         onTicketPurchased={(ticketId, remainingQuantity) => {
           setConcertTickets((prev) =>
             prev.map((t) =>
@@ -458,7 +498,7 @@ export default function HomePage() {
                 <Skeleton key={i} className="h-80 rounded-2xl" />
               ))}
             </div>
-          ) : error ? (
+          ) : productsError || error ? (
             <div className="flex flex-col items-center gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-10 text-center">
               <p className="text-sm text-destructive">
                 Impossible de charger la boutique pour le moment.

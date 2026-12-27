@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   Sparkles,
   ArrowRight,
+  Loader2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +21,9 @@ import { formatPrice } from '@/lib/utils';
 export default function ConcertSection({
   banners = [],
   tickets = [],
+  loading = false,
+  error = null,
+  onRetry,
 }) {
   const { addTicket } = useCart();
 
@@ -70,7 +74,24 @@ export default function ConcertSection({
 
         {/* Grille des billets publiés */}
         <div id="concert-tickets-grid" className="mt-10">
-          {tickets.length === 0 ? (
+          {loading ? (
+            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="h-80 animate-pulse rounded-2xl bg-muted" />
+              ))}
+            </div>
+          ) : error ? (
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-10 text-center">
+              <p className="text-sm text-destructive">
+                Impossible de charger la billetterie pour le moment.
+              </p>
+              {onRetry ? (
+                <Button variant="outline" onClick={onRetry}>
+                  <Loader2 className="mr-2 h-4 w-4" /> Réessayer
+                </Button>
+              ) : null}
+            </div>
+          ) : tickets.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-border bg-card/70 p-10 text-center">
               <TicketIcon className="mx-auto h-10 w-10 text-primary/60" />
               <p className="mt-3 font-bold">La billetterie ouvre bientôt</p>
