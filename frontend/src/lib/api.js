@@ -1,16 +1,29 @@
 import axios from 'axios';
 
-function resolveApiBaseUrl() {
-  const raw = String(import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
-  if (!raw) return '/api';
+const stripTrailingSlash = (value) => String(value || '').trim().replace(/\/+$/, '');
+
+function normalizeApiUrl(raw) {
+  if (!raw) return '';
   if (/\/api$/i.test(raw)) return raw;
   if (/^https?:\/\//i.test(raw)) return `${raw}/api`;
   return raw;
 }
 
+const ENV_API_URL = normalizeApiUrl(stripTrailingSlash(import.meta.env.VITE_API_URL));
+
+export const isVercelHosted = () =>
+  typeof window !== 'undefined' && /\.vercel\.app$/i.test(window.location.hostname);
+
+function resolveApiBaseUrl() {
+  // Sur Vercel (*.vercel.app), passer par le proxy same-origin (/api -> vercel.json)
+  // évite les coupures TCP/TLS directes vers *.onrender.com observées sur certains réseaux mobiles.
+  if (isVercelHosted()) return '/api';
+  return ENV_API_URL || '/api';
+}
+
 const api = axios.create({
   baseURL: resolveApiBaseUrl(),
-  timeout: 30000,
+  timeout: 45000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -35,11 +48,20 @@ api.interceptors.response.use(
     const status = error.response?.status;
     const isTransient = !error.response || error.code === 'ECONNABORTED' || status >= 502;
 
-    // Relance automatique pour les requêtes GET (réveil du serveur Render ou micro-coupure 4G)
     if (method === 'get' && isTransient) {
       config.__retryCount = (config.__retryCount || 0) + 1;
       if (config.__retryCount <= 3) {
-        await sleep(1500 * config.__retryCount);
+        await sleep(1200 * config.__retryCount);
+        return api(config);
+      }
+
+      if (
+        !config.__triedDirectFallback &&
+        ENV_API_URL &&
+        stripTrailingSlash(config.baseURL) !== ENV_API_URL
+      ) {
+        config.__triedDirectFallback = true;
+        config.baseURL = ENV_API_URL;
         return api(config);
       }
     }

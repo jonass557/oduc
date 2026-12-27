@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import healthRoutes from './health.routes.js';
+import homeRoutes from './home.routes.js';
 import authRoutes from './auth.routes.js';
 import serviceRoutes from './service.routes.js';
 import categoryRoutes from './category.routes.js';
@@ -16,6 +17,7 @@ import webhookRoutes from './webhook.routes.js';
 const router = Router();
 
 router.use('/health', healthRoutes);
+router.use('/home', homeRoutes);
 router.use('/auth', authRoutes);
 router.use('/services', serviceRoutes);
 router.use('/categories', categoryRoutes);

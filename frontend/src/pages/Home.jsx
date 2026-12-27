@@ -87,26 +87,84 @@ const TESTIMONIALS = [
   },
 ];
 
+const HOME_CACHE_KEY = 'oduc_home_cache_v1';
+
+function readHomeCache() {
+  try {
+    const raw = localStorage.getItem(HOME_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeHomeCache(payload) {
+  try {
+    localStorage.setItem(HOME_CACHE_KEY, JSON.stringify({ ...payload, savedAt: Date.now() }));
+  } catch {
+    // Ignore quota / private mode storage errors
+  }
+}
+
 export default function HomePage() {
-  const [services, setServices] = useState([]);
-  const [products, setProducts] = useState([]);
-  const [homeBanners, setHomeBanners] = useState([]);
-  const [concertBanners, setConcertBanners] = useState([]);
-  const [concertTickets, setConcertTickets] = useState([]);
-  const [counts, setCounts] = useState({ products: 0, services: 0, categories: 0 });
-  const [loading, setLoading] = useState(true);
+  const [initialCache] = useState(() => readHomeCache());
+  const [services, setServices] = useState(() => initialCache?.services || []);
+  const [products, setProducts] = useState(() => initialCache?.products || []);
+  const [homeBanners, setHomeBanners] = useState(() => initialCache?.homeBanners || []);
+  const [concertBanners, setConcertBanners] = useState(() => initialCache?.concertBanners || []);
+  const [concertTickets, setConcertTickets] = useState(() => initialCache?.concertTickets || []);
+  const [counts, setCounts] = useState(
+    () => initialCache?.counts || { products: 0, services: 0, categories: 0 }
+  );
+  const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState(null);
   const [servicesError, setServicesError] = useState(null);
   const [productsError, setProductsError] = useState(null);
   const [ticketsError, setTicketsError] = useState(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async ({ showSpinner = true } = {}) => {
+    const hasCachedContent = Boolean(readHomeCache());
+    if (showSpinner && !hasCachedContent) {
+      setLoading(true);
+    }
     setError(null);
     setServicesError(null);
     setProductsError(null);
     setTicketsError(null);
+
     try {
+      try {
+        const homeRes = await api.get('/home');
+        const payload = homeRes.data?.data;
+        if (payload && Array.isArray(payload.services) && Array.isArray(payload.products)) {
+          const nextCounts = {
+            products: payload.products.length,
+            services: payload.services.length,
+            categories: Number(payload.categoriesCount || 0),
+          };
+          setServices(payload.services);
+          setProducts(payload.products);
+          setHomeBanners(payload.homeBanners || []);
+          setConcertBanners(payload.ticketBanners || []);
+          setConcertTickets(payload.tickets || []);
+          setCounts(nextCounts);
+          writeHomeCache({
+            services: payload.services,
+            products: payload.products,
+            homeBanners: payload.homeBanners || [],
+            concertBanners: payload.ticketBanners || [],
+            concertTickets: payload.tickets || [],
+            counts: nextCounts,
+          });
+          return;
+        }
+      } catch {
+        // Fallback vers les appels individuels (ex. ancien backend ou échec ponctuel de /home)
+      }
+
       const [servicesRes, productsRes, categoriesRes, homeBannersRes, ticketBannersRes, ticketsRes] =
         await Promise.allSettled([
           api.get('/services?active=true'),
@@ -118,55 +176,67 @@ export default function HomePage() {
         ]);
 
       const allServices =
-        servicesRes.status === 'fulfilled' ? servicesRes.value.data?.data?.services || [] : [];
+        servicesRes.status === 'fulfilled' ? servicesRes.value.data?.data?.services || [] : null;
       const featuredProducts =
-        productsRes.status === 'fulfilled' ? productsRes.value.data?.data?.products || [] : [];
+        productsRes.status === 'fulfilled' ? productsRes.value.data?.data?.products || [] : null;
       const allCategories =
-        categoriesRes.status === 'fulfilled' ? categoriesRes.value.data?.data?.categories || [] : [];
+        categoriesRes.status === 'fulfilled' ? categoriesRes.value.data?.data?.categories || [] : null;
+      const nextHomeBanners =
+        homeBannersRes.status === 'fulfilled' ? homeBannersRes.value.data?.data?.banners || [] : null;
+      const nextConcertBanners =
+        ticketBannersRes.status === 'fulfilled'
+          ? ticketBannersRes.value.data?.data?.banners || []
+          : null;
+      const nextTickets =
+        ticketsRes.status === 'fulfilled' ? ticketsRes.value.data?.data?.tickets || [] : null;
 
-      if (servicesRes.status === 'rejected') {
+      if (servicesRes.status === 'rejected' && !hasCachedContent) {
         setServicesError(servicesRes.reason?.message || 'Impossible de charger les services.');
       }
-      if (productsRes.status === 'rejected') {
+      if (productsRes.status === 'rejected' && !hasCachedContent) {
         const msg =
           productsRes.reason?.message || 'Impossible de charger la boutique pour le moment.';
         setProductsError(msg);
         setError(msg);
       }
-      if (ticketsRes.status === 'rejected') {
+      if (ticketsRes.status === 'rejected' && !hasCachedContent) {
         setTicketsError(
           ticketsRes.reason?.message || 'Impossible de charger la billetterie pour le moment.'
         );
       }
 
-      setServices(allServices);
-      setProducts(featuredProducts);
-      setHomeBanners(
-        homeBannersRes.status === 'fulfilled' ? homeBannersRes.value.data?.data?.banners || [] : []
-      );
-      setConcertBanners(
-        ticketBannersRes.status === 'fulfilled'
-          ? ticketBannersRes.value.data?.data?.banners || []
-          : []
-      );
-      setConcertTickets(
-        ticketsRes.status === 'fulfilled' ? ticketsRes.value.data?.data?.tickets || [] : []
-      );
-      setCounts({
-        products: featuredProducts.length,
-        services: allServices.length,
-        categories: allCategories.length,
-      });
+      if (allServices) setServices(allServices);
+      if (featuredProducts) setProducts(featuredProducts);
+      if (nextHomeBanners) setHomeBanners(nextHomeBanners);
+      if (nextConcertBanners) setConcertBanners(nextConcertBanners);
+      if (nextTickets) setConcertTickets(nextTickets);
+
+      if (allServices && featuredProducts && allCategories) {
+        const nextCounts = {
+          products: featuredProducts.length,
+          services: allServices.length,
+          categories: allCategories.length,
+        };
+        setCounts(nextCounts);
+        writeHomeCache({
+          services: allServices,
+          products: featuredProducts,
+          homeBanners: nextHomeBanners || [],
+          concertBanners: nextConcertBanners || [],
+          concertTickets: nextTickets || [],
+          counts: nextCounts,
+        });
+      }
     } catch (err) {
-      setError(err.message);
+      if (!hasCachedContent) setError(err.message);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    load({ showSpinner: !initialCache });
+  }, [load, initialCache]);
 
   const featuredServices = services.filter((service) => service.featured).slice(0, 3);
   const servicesToShow = featuredServices.length > 0 ? featuredServices : services.slice(0, 3);
