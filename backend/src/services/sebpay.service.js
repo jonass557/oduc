@@ -192,10 +192,12 @@ export const applySebpaySessionResult = async ({ sale, session, eventId = '' }) 
     };
   }
 
-  const txStatus = String(session?.transaction_status || '').toLowerCase();
-  const sessStatus = String(session?.status || '').toLowerCase();
-  const isApproved = txStatus === 'approved' || (sessStatus === 'completed' && !txStatus);
-  const isRejected = txStatus === 'rejected' || sessStatus === 'expired';
+  const txStatus = String(session?.transaction_status || '').trim().toLowerCase();
+  const sessStatus = String(session?.status || '').trim().toLowerCase();
+  const approvedStatuses = new Set(['approved', 'completed', 'paid', 'success', 'succeeded']);
+  const isApproved =
+    approvedStatuses.has(txStatus) || (approvedStatuses.has(sessStatus) && !['rejected', 'failed', 'expired', 'cancelled'].includes(txStatus));
+  const isRejected = ['rejected', 'failed', 'cancelled'].includes(txStatus) || sessStatus === 'expired';
 
   if (session?.id) record.sebpaySessionId = session.id;
   if (session?.transaction_id) record.sebpayTransactionId = session.transaction_id;
@@ -205,20 +207,27 @@ export const applySebpaySessionResult = async ({ sale, session, eventId = '' }) 
     if (
       session?.amount !== undefined &&
       Number.isFinite(Number(session.amount)) &&
-      Number(session.amount) < Number(record.total)
+      Number(session.amount) < Number(record.total) * 0.95
     ) {
       throw new ApiError(400, 'Montant SEBPAY inférieur au montant de la commande');
     }
 
+    const wasPaid = record.paymentStatus === 'paid';
     record.paymentStatus = 'paid';
     if (type === 'order' && record.status === 'pending') {
       record.status = 'confirmed';
     }
     await record.save();
-    if (type === 'ticket') {
-      await sendTicketPurchaseEmail(record);
-    } else if (type === 'order') {
-      await sendOrderTicketEmail(record);
+    if (!wasPaid) {
+      try {
+        if (type === 'ticket') {
+          await sendTicketPurchaseEmail(record);
+        } else if (type === 'order') {
+          await sendOrderTicketEmail(record);
+        }
+      } catch (err) {
+        console.warn('[SEBPAY] Envoi email post-paiement échoué :', err?.message);
+      }
     }
     return {
       type,

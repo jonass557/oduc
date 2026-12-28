@@ -14,6 +14,7 @@ const NAV_LINKS = [
   { label: 'Services', to: '/services' },
   { label: 'Boutique', to: '/boutique' },
   { label: 'Billetterie', to: '/billetterie' },
+  { label: 'Mes ordres', to: '/mes-ordres' },
   { label: 'À propos', to: '/a-propos' },
   { label: 'Contact', to: '/contact' },
 ];

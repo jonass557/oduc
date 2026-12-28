@@ -13,6 +13,27 @@ const USD_RATES = {
   EUR: 0.923,
 };
 
+const PAID_STATUSES = new Set([
+  'completed',
+  'paid',
+  'success',
+  'successful',
+  'succeeded',
+  'approved',
+  'settled',
+]);
+
+const PAID_EVENTS = new Set([
+  'payment.success',
+  'payment.completed',
+  'payment.approved',
+  'charge.succeeded',
+  'transaction.approved',
+  'transaction.completed',
+]);
+
+const FAILED_STATUSES = new Set(['failed', 'cancelled', 'canceled', 'expired', 'rejected', 'declined']);
+
 export const getUsdRateForCurrency = (currency = 'XOF') => {
   const code = String(currency || 'XOF').trim().toUpperCase();
   return USD_RATES[code] || 575;
@@ -76,67 +97,110 @@ export const verifyIkeepayTransaction = async (reference, secretKey = '') => {
   return data;
 };
 
-export const findSaleByOrderId = async (orderId) => {
-  if (!orderId) return null;
-  const order = await Order.findOne({ orderNumber: orderId });
-  if (order) return { type: 'order', record: order };
+export const findSaleByOrderId = async (orderId, ikeepayRef = '') => {
+  if (orderId) {
+    const order = await Order.findOne({ orderNumber: orderId });
+    if (order) return { type: 'order', record: order };
 
-  const ticketOrder = await TicketOrder.findOne({ ticketCode: orderId });
-  if (ticketOrder) return { type: 'ticket', record: ticketOrder };
+    const ticketOrder = await TicketOrder.findOne({ ticketCode: orderId });
+    if (ticketOrder) return { type: 'ticket', record: ticketOrder };
+  }
+
+  if (ikeepayRef) {
+    const orderByRef = await Order.findOne({ ikeepayRef });
+    if (orderByRef) return { type: 'order', record: orderByRef };
+
+    const ticketByRef = await TicketOrder.findOne({ ikeepayRef });
+    if (ticketByRef) return { type: 'ticket', record: ticketByRef };
+  }
 
   return null;
 };
 
+const unwrapVerifiedData = (raw) => {
+  if (!raw || typeof raw !== 'object') return {};
+  if (raw.data && typeof raw.data === 'object') return { ...raw, ...raw.data };
+  if (raw.transaction && typeof raw.transaction === 'object') return { ...raw, ...raw.transaction };
+  return raw;
+};
+
+export const markSaleAsPaid = async ({ type, record, ref = '' }) => {
+  const wasPaid = record.paymentStatus === 'paid';
+  record.paymentStatus = 'paid';
+  if (ref) {
+    record.ikeepayRef = ref;
+    if (type === 'ticket' && !record.paymentReference) {
+      record.paymentReference = ref;
+    }
+  }
+  if (type === 'order' && record.status === 'pending') {
+    record.status = 'confirmed';
+  }
+  await record.save();
+
+  if (!wasPaid) {
+    try {
+      if (type === 'ticket') {
+        await sendTicketPurchaseEmail(record);
+      } else if (type === 'order') {
+        await sendOrderTicketEmail(record);
+      }
+    } catch (err) {
+      console.warn('[Payment] Envoi email post-paiement échoué :', err?.message);
+    }
+  }
+
+  return { type, record, paid: true, status: 'completed', ikeepayRef: record.ikeepayRef || ref };
+};
+
 export const applyIkeepayVerification = async ({ orderId, ikeepayRef = '', verifiedData }) => {
-  const targetOrderId = verifiedData?.order_id || orderId;
-  const sale = await findSaleByOrderId(targetOrderId);
-  if (!sale) throw new ApiError(404, `Commande introuvable (${targetOrderId})`);
+  const normalized = unwrapVerifiedData(verifiedData);
+  const targetOrderId = normalized?.order_id || orderId;
+  const ref =
+    normalized?.ikeepay_ref ||
+    normalized?.reference ||
+    normalized?.transaction_id ||
+    ikeepayRef ||
+    '';
+
+  const sale = await findSaleByOrderId(targetOrderId, ref);
+  if (!sale) throw new ApiError(404, `Commande introuvable (${targetOrderId || ref})`);
 
   const { type, record } = sale;
-  const ref = verifiedData?.ikeepay_ref || ikeepayRef || record.ikeepayRef || '';
-  const status = String(verifiedData?.status || '').toLowerCase();
-  const event = String(verifiedData?.event || '').toLowerCase();
+  const status = String(normalized?.status || normalized?.payment_status || '').trim().toLowerCase();
+  const event = String(normalized?.event || '').trim().toLowerCase();
 
-  const isCompleted = status === 'completed' || event === 'payment.success';
-  const isFailed = ['failed', 'cancelled', 'expired'].includes(status) || event === 'payment.failed';
+  const isCompleted = PAID_STATUSES.has(status) || PAID_EVENTS.has(event);
+  const isFailed = FAILED_STATUSES.has(status) || event === 'payment.failed';
 
   if (isCompleted) {
     const cfg = await getIkeepayConfig();
     const rate = getUsdRateForCurrency(cfg.currency || 'XOF');
-    const verifiedCurrency = String(verifiedData?.currency || '').trim().toUpperCase();
+    const verifiedCurrency = String(normalized?.currency || '').trim().toUpperCase();
 
     if (
-      verifiedData?.amount !== undefined &&
-      Number.isFinite(Number(verifiedData.amount))
+      normalized?.amount !== undefined &&
+      Number.isFinite(Number(normalized.amount)) &&
+      Number(record.total) > 0
     ) {
-      const rawVerifiedAmount = Number(verifiedData.amount);
+      const rawVerifiedAmount = Number(normalized.amount);
       const comparableAmount =
         verifiedCurrency === 'USD' && rate > 1
           ? rawVerifiedAmount * rate
           : rawVerifiedAmount;
 
-      // Tolérance de 5% pour absorber les arrondis de conversion USD <-> FCFA
-      if (comparableAmount < Number(record.total) * 0.95) {
+      // Tolérance de taux de change USD <-> FCFA (XAF/XOF)
+      const tolerance = verifiedCurrency === 'USD' ? 0.75 : 0.9;
+      if (comparableAmount < Number(record.total) * tolerance) {
         throw new ApiError(400, 'Montant vérifié inférieur au montant de la commande');
       }
     }
 
-    record.paymentStatus = 'paid';
-    if (ref) record.ikeepayRef = ref;
-    if (type === 'order' && record.status === 'pending') {
-      record.status = 'confirmed';
-    }
-    await record.save();
-    if (type === 'ticket') {
-      await sendTicketPurchaseEmail(record);
-    } else if (type === 'order') {
-      await sendOrderTicketEmail(record);
-    }
-    return { type, record, paid: true, status: 'completed', ikeepayRef: ref };
+    return markSaleAsPaid({ type, record, ref });
   }
 
   if (isFailed) {
-    record.paymentStatus = status === 'cancelled' ? 'cancelled' : 'failed';
+    record.paymentStatus = status === 'cancelled' || status === 'canceled' ? 'cancelled' : 'failed';
     if (ref) record.ikeepayRef = ref;
     await record.save();
     return { type, record, paid: false, status, ikeepayRef: ref };

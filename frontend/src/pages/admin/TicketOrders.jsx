@@ -15,6 +15,7 @@ import {
   Trash2,
   ShoppingCart,
   CreditCard,
+  Loader2,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
@@ -47,6 +48,7 @@ export default function AdminTicketOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [error, setError] = useState(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [query, setQuery] = useState('');
@@ -128,6 +130,21 @@ export default function AdminTicketOrders() {
     }
   };
 
+  const handleDeleteAll = async () => {
+    setDeletingAll(true);
+    try {
+      const res = await api.delete('/tickets/orders/all');
+      const count = res.data.data?.deletedCount ?? orders.length;
+      setOrders([]);
+      setSelectedOrder(null);
+      toast.success('Tous les ordres supprimés', `${count} ordre(s) billet supprimé(s)`);
+    } catch (err) {
+      toast.error('Suppression impossible', err.message);
+    } finally {
+      setDeletingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <AdminPageHeader
@@ -145,6 +162,27 @@ export default function AdminTicketOrders() {
               <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
               Actualiser
             </Button>
+            {orders.length > 0 ? (
+              <Button
+                variant="destructive"
+                disabled={deletingAll}
+                onClick={() =>
+                  confirm.request({
+                    title: 'Supprimer tous les ordres billets ?',
+                    description: `Cette action supprimera définitivement les ${orders.length} ordre(s) billet(s) actuellement présents dans le dashboard.`,
+                    confirmLabel: 'Tout supprimer',
+                    onConfirm: handleDeleteAll,
+                  })
+                }
+              >
+                {deletingAll ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                Supprimer tous les ordres
+              </Button>
+            ) : null}
           </div>
         }
       />

@@ -14,6 +14,7 @@ import {
   Ticket as TicketIcon,
   User,
   Smartphone,
+  Trash2,
 } from 'lucide-react';
 import api from '@/lib/api';
 import { useToast } from '@/components/ui/toast';
@@ -24,7 +25,9 @@ import { Input } from '@/components/ui/input';
 import AdminPageHeader from '@/components/admin/AdminPageHeader';
 import EmptyState from '@/components/admin/EmptyState';
 import ErrorState from '@/components/admin/ErrorState';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
 import Reveal from '@/components/Reveal';
+import useConfirm from '@/hooks/useConfirm';
 import {
   cn,
   formatDateTime,
@@ -41,9 +44,11 @@ const FILTERS = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', '
 
 export default function AdminOrders() {
   const toast = useToast();
+  const confirm = useConfirm();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [error, setError] = useState(null);
   const [filter, setFilter] = useState('');
   const [query, setQuery] = useState('');
@@ -91,6 +96,30 @@ export default function AdminOrders() {
     }
   };
 
+  const handleDelete = async (order) => {
+    try {
+      await api.delete(`/orders/${order._id}`);
+      setOrders((prev) => prev.filter((o) => o._id !== order._id));
+      toast.success('Ordre supprimé', order.orderNumber);
+    } catch (err) {
+      toast.error('Suppression impossible', err.message);
+    }
+  };
+
+  const handleDeleteAll = async () => {
+    setDeletingAll(true);
+    try {
+      const res = await api.delete('/orders');
+      const count = res.data.data?.deletedCount ?? orders.length;
+      setOrders([]);
+      toast.success('Tous les ordres supprimés', `${count} ordre(s) produit supprimé(s)`);
+    } catch (err) {
+      toast.error('Suppression impossible', err.message);
+    } finally {
+      setDeletingAll(false);
+    }
+  };
+
   const filtered = useMemo(() => {
     if (!query.trim()) return orders;
     const q = query.trim().toLowerCase();
@@ -121,6 +150,27 @@ export default function AdminOrders() {
               <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
               Actualiser
             </Button>
+            {orders.length > 0 ? (
+              <Button
+                variant="destructive"
+                disabled={deletingAll}
+                onClick={() =>
+                  confirm.request({
+                    title: 'Supprimer tous les ordres produits ?',
+                    description: `Cette action supprimera définitivement les ${orders.length} ordre(s) produit(s) actuellement présents dans le dashboard.`,
+                    confirmLabel: 'Tout supprimer',
+                    onConfirm: handleDeleteAll,
+                  })
+                }
+              >
+                {deletingAll ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="h-4 w-4" />
+                )}
+                Supprimer tous les ordres
+              </Button>
+            ) : null}
           </div>
         }
       />
@@ -277,14 +327,30 @@ export default function AdminOrders() {
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <p className="text-2xl font-black text-primary">{formatPrice(order.total)}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {PAYMENT_METHOD_LABELS[order.paymentMethod] || order.paymentMethod}
-                    </p>
-                    <Badge variant={payMeta.variant} className="mt-2">
-                      {payMeta.label}
-                    </Badge>
+                  <div className="flex flex-col items-end gap-2 text-right">
+                    <div>
+                      <p className="text-2xl font-black text-primary">{formatPrice(order.total)}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {PAYMENT_METHOD_LABELS[order.paymentMethod] || order.paymentMethod}
+                      </p>
+                      <Badge variant={payMeta.variant} className="mt-2">
+                        {payMeta.label}
+                      </Badge>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() =>
+                        confirm.request({
+                          title: 'Supprimer cet ordre ?',
+                          description: `La commande ${order.orderNumber} sera définitivement supprimée.`,
+                          confirmLabel: 'Supprimer',
+                          onConfirm: () => handleDelete(order),
+                        })
+                      }
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Supprimer
+                    </Button>
                   </div>
                 </div>
 
@@ -397,6 +463,8 @@ export default function AdminOrders() {
           })}
         </div>
       )}
+
+      <ConfirmDialog {...confirm.dialogProps} />
     </div>
   );
 }

@@ -77,6 +77,14 @@ export default function App() {
                   }
                 />
                 <Route
+                  path="/mes-ordres"
+                  element={
+                    <UserRoute>
+                      <MyOrdersPage />
+                    </UserRoute>
+                  }
+                />
+                <Route
                   path="/mes-commandes"
                   element={
                     <UserRoute>

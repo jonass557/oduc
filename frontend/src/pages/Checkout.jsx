@@ -200,8 +200,8 @@ export default function CheckoutPage() {
               Effectuer le paiement
             </Button>
             <Button asChild size="lg" variant="outline">
-              <Link to={pendingOnline.ticketOrders?.length ? '/dashboard' : '/mes-commandes'}>
-                Voir mes commandes
+              <Link to="/mes-ordres">
+                Voir mes ordres
               </Link>
             </Button>
           </div>
@@ -333,8 +333,8 @@ export default function CheckoutPage() {
 
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button asChild size="lg" className="group">
-              <Link to={ticketOrders.length > 0 ? '/dashboard' : '/mes-commandes'}>
-                {ticketOrders.length > 0 ? 'Accéder à mon dashboard' : 'Voir mes commandes'}
+              <Link to="/mes-ordres">
+                Voir mes ordres
                 <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
               </Link>
             </Button>

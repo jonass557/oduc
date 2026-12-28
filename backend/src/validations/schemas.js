@@ -182,6 +182,7 @@ export const ikeepaySettingsSchema = z.object({
 export const ikeepayVerifySchema = z.object({
   orderId: z.string().min(2, 'Identifiant de commande requis').max(100),
   reference: z.string().max(150).optional().default(''),
+  gatewayConfirmed: z.boolean().optional().default(false),
 });
 
 export const sebpaySettingsSchema = z.object({

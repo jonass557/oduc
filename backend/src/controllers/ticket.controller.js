@@ -160,6 +160,7 @@ export const purchaseTicket = asyncHandler(async (req, res) => {
       price: ticket.price,
       image: ticket.image || '',
       pdfUrl: ticket.pdfUrl || '',
+      pdfName: ticket.pdfName || '',
     },
     user: req.user?._id || null,
     buyer,
@@ -268,6 +269,11 @@ export const deleteTicketOrder = asyncHandler(async (req, res) => {
   ok(res, { id: ticketOrder._id }, 'Ordre de billet supprimé');
 });
 
+export const deleteAllTicketOrders = asyncHandler(async (_req, res) => {
+  const result = await TicketOrder.deleteMany({});
+  ok(res, { deletedCount: result.deletedCount || 0 }, 'Tous les ordres billets ont été supprimés');
+});
+
 export default {
   getTickets,
   getTicketById,
@@ -281,4 +287,5 @@ export default {
   updateTicketOrderStatus,
   downloadTicketOrderPdf,
   deleteTicketOrder,
+  deleteAllTicketOrders,
 };

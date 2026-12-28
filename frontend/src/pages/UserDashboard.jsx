@@ -142,6 +142,13 @@ export default function UserDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              asChild
+              variant="outline"
+              className="border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+            >
+              <Link to="/mes-ordres">Mes ordres</Link>
+            </Button>
             {isAdmin ? (
               <Button
                 asChild

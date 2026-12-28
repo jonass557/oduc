@@ -22,6 +22,7 @@ const ticketOrderSchema = new mongoose.Schema(
       price: { type: Number, required: true, min: 0 },
       image: { type: String, default: '' },
       pdfUrl: { type: String, default: '' },
+      pdfName: { type: String, default: '' },
     },
     user: {
       type: mongoose.Schema.Types.ObjectId,

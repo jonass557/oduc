@@ -270,8 +270,7 @@ export default function HomePage() {
             </span>
 
             <h1 className="animate-fade-up stagger-1 mt-6 text-balance text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
-              Des services experts et une boutique en ligne{' '}
-              <span className="text-gradient">pensés pour vous</span>
+              Oduc - <span className="text-gradient">ALPHA GRAND NORD</span>
             </h1>
 
             <p className="animate-fade-up stagger-2 mt-6 max-w-xl text-pretty text-lg leading-relaxed text-muted-foreground">

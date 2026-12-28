@@ -7,6 +7,7 @@ import {
   updateOrderStatus,
   downloadOrderTicketPdf,
   deleteOrder,
+  deleteAllOrders,
   getStats,
 } from '../controllers/order.controller.js';
 import { auth, admin } from '../middlewares/auth.middleware.js';
@@ -20,6 +21,7 @@ router.get('/stats', auth, admin, getStats);
 router.get('/mine', auth, getMyOrders);
 
 router.get('/', auth, admin, getOrders);
+router.delete('/', auth, admin, deleteAllOrders);
 router.get('/:id/ticket-pdf', auth, validateParams(paramsSchema), downloadOrderTicketPdf);
 router.get('/:id', auth, validateParams(paramsSchema), getOrderById);
 router.put('/:id/status', auth, admin, validateParams(paramsSchema), validate(orderStatusSchema), updateOrderStatus);

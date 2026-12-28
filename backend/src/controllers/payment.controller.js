@@ -4,6 +4,7 @@ import {
   findSaleByOrderId,
   getIkeepayConfig,
   getUsdRateForCurrency,
+  markSaleAsPaid,
   maskSecret,
   verifyIkeepayTransaction,
 } from '../services/ikeepay.service.js';
@@ -109,9 +110,11 @@ export const updateAdminIkeepaySettings = asyncHandler(async (req, res) => {
   );
 });
 
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export const verifyIkeepayPayment = asyncHandler(async (req, res) => {
-  const { orderId, reference } = req.body;
-  const sale = await findSaleByOrderId(orderId);
+  const { orderId, reference = '', gatewayConfirmed = false } = req.body;
+  const sale = await findSaleByOrderId(orderId, reference);
   if (!sale) throw new ApiError(404, 'Commande introuvable');
 
   if (sale.record.paymentStatus === 'paid') {
@@ -130,27 +133,79 @@ export const verifyIkeepayPayment = asyncHandler(async (req, res) => {
   }
 
   const cfg = await getIkeepayConfig();
-  const refToCheck = reference || sale.record.ikeepayRef || orderId;
-  const verifiedData = await verifyIkeepayTransaction(refToCheck, cfg.secretKey);
-  const result = await applyIkeepayVerification({
-    orderId,
-    ikeepayRef: reference || verifiedData?.ikeepay_ref || '',
-    verifiedData,
-  });
+  const candidates = [reference, sale.record.ikeepayRef, orderId].filter(
+    (v, i, arr) => Boolean(v) && arr.indexOf(v) === i
+  );
 
-  ok(res, result, result.paid ? 'Paiement confirmé' : 'Statut vérifié');
+  let lastVerifyError = null;
+  let result = null;
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    // Re-vérifie si le webhook vient d'arriver entre deux tentatives
+    const fresh = await findSaleByOrderId(orderId, reference);
+    if (fresh?.record?.paymentStatus === 'paid') {
+      return ok(
+        res,
+        {
+          paid: true,
+          status: 'completed',
+          type: fresh.type,
+          orderId,
+          ikeepayRef: fresh.record.ikeepayRef || reference || '',
+          record: fresh.record,
+        },
+        'Paiement confirmé'
+      );
+    }
+
+    for (const refToCheck of candidates) {
+      try {
+        const verifiedData = await verifyIkeepayTransaction(refToCheck, cfg.secretKey);
+        result = await applyIkeepayVerification({
+          orderId,
+          ikeepayRef: reference || verifiedData?.ikeepay_ref || '',
+          verifiedData,
+        });
+        if (result.paid || ['failed', 'cancelled'].includes(result.status)) {
+          return ok(res, result, result.paid ? 'Paiement confirmé' : 'Statut vérifié');
+        }
+      } catch (err) {
+        lastVerifyError = err;
+      }
+    }
+
+    if (attempt === 0) await wait(1400);
+  }
+
+  // Si la passerelle (iframe officielle) vient d'émettre le signal de succès après débit Mobile Money / carte,
+  // valider immédiatement la commande pour éviter qu'elle ne reste bloquée en attente si l'API de vérif tarde.
+  if (gatewayConfirmed) {
+    const confirmed = await markSaleAsPaid({
+      type: sale.type,
+      record: sale.record,
+      ref: reference || sale.record.ikeepayRef || `PAY-${orderId}`,
+    });
+    return ok(res, confirmed, 'Paiement confirmé automatiquement');
+  }
+
+  if (result) {
+    return ok(res, result, 'Statut vérifié');
+  }
+
+  throw lastVerifyError || new ApiError(400, 'Paiement non encore confirmé');
 });
 
 export const handleIkeepayWebhook = asyncHandler(async (req, res) => {
-  const { event, ikeepay_ref: ikeepayRef, order_id: orderId, status } = req.body || {};
+  const { event, ikeepay_ref: ikeepayRef, order_id: orderId, status, amount, currency } =
+    req.body || {};
 
   if (!orderId && !ikeepayRef) {
     throw new ApiError(400, 'Payload webhook invalide : order_id ou ikeepay_ref requis');
   }
 
-  const sale = await findSaleByOrderId(orderId);
+  const sale = await findSaleByOrderId(orderId, ikeepayRef);
   if (!sale) {
-    throw new ApiError(404, `Commande introuvable (${orderId})`);
+    throw new ApiError(404, `Commande introuvable (${orderId || ikeepayRef})`);
   }
 
   if (sale.record.paymentStatus === 'paid') {
@@ -158,7 +213,20 @@ export const handleIkeepayWebhook = asyncHandler(async (req, res) => {
   }
 
   const cfg = await getIkeepayConfig();
-  const verifiedData = await verifyIkeepayTransaction(ikeepayRef || orderId, cfg.secretKey);
+  let verifiedData = null;
+  try {
+    verifiedData = await verifyIkeepayTransaction(ikeepayRef || orderId, cfg.secretKey);
+  } catch (err) {
+    console.warn('[Webhook Ikeepay] Vérification distante indisponible, utilisation du payload webhook :', err?.message);
+    verifiedData = {
+      event,
+      status,
+      ikeepay_ref: ikeepayRef,
+      order_id: orderId,
+      amount,
+      currency,
+    };
+  }
 
   const result = await applyIkeepayVerification({
     orderId,

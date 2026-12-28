@@ -35,15 +35,16 @@ export default function SebpayReturnPage() {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+  const [pollCount, setPollCount] = useState(0);
 
-  const verify = useCallback(async () => {
+  const verify = useCallback(async ({ silent = false } = {}) => {
     if (!checkoutSessionId && !orderId) {
       setError('Référence de paiement introuvable.');
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    if (!silent) setLoading(true);
     setError('');
     try {
       const res = await api.post('/payments/sebpay/verify', {
@@ -56,15 +57,33 @@ export default function SebpayReturnPage() {
         clearCart();
       }
     } catch (err) {
-      setError(err.message);
+      if (!silent) setError(err.message);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [checkoutSessionId, orderId, clearCart]);
 
   useEffect(() => {
     verify();
   }, [verify]);
+
+  useEffect(() => {
+    if (
+      cancelled ||
+      loading ||
+      !result ||
+      result.paid ||
+      ['rejected', 'failed', 'expired', 'cancelled'].includes(String(result.status || '').toLowerCase()) ||
+      pollCount >= 5
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPollCount((c) => c + 1);
+      verify({ silent: true });
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [cancelled, loading, result, pollCount, verify]);
 
   const handleRetry = async () => {
     if (!orderId) return;
@@ -215,8 +234,8 @@ export default function SebpayReturnPage() {
 
           <div className="mt-7 flex flex-wrap justify-center gap-3">
             <Button asChild size="lg">
-              <Link to={isTicket ? '/dashboard' : '/mes-commandes'}>
-                {isTicket ? 'Voir mes billets' : 'Voir mes commandes'}
+              <Link to="/mes-ordres">
+                Voir mes ordres
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>

@@ -31,13 +31,26 @@ export default function MobilePaymentOverlay({
   const callbacksRef = useRef({ onReady, onSuccess, onClose, onError });
   callbacksRef.current = { onReady, onSuccess, onClose, onError };
 
-  const expectedOrigin = useMemo(() => {
+  const expectedHost = useMemo(() => {
     try {
-      return endpoint ? new URL(endpoint).origin : '';
+      return endpoint ? new URL(endpoint).hostname.toLowerCase().replace(/^www\./, '') : '';
     } catch {
       return '';
     }
   }, [endpoint]);
+
+  const isTrustedOrigin = useCallback(
+    (origin) => {
+      if (!expectedHost) return true;
+      try {
+        const host = new URL(origin).hostname.toLowerCase().replace(/^www\./, '');
+        return host === expectedHost || host.endsWith(`.${expectedHost}`);
+      } catch {
+        return false;
+      }
+    },
+    [expectedHost]
+  );
 
   const usdAmount = useMemo(() => {
     const num = Number(amount || 0);
@@ -64,7 +77,7 @@ export default function MobilePaymentOverlay({
   }, [open, endpoint, publicKey, usdAmount, orderId, customerEmail]);
 
   const verifyOrder = useCallback(
-    async (reference = '') => {
+    async (reference = '', { gatewayConfirmed = false } = {}) => {
       if (!orderId) return;
       setVerifying(true);
       setGatewayError('');
@@ -72,13 +85,14 @@ export default function MobilePaymentOverlay({
         const res = await api.post('/payments/inline/verify', {
           orderId,
           reference,
+          gatewayConfirmed,
         });
         const data = res.data.data;
         if (data?.paid) {
           callbacksRef.current.onSuccess?.(data);
         } else {
           const msg =
-            'Paiement non encore confirmé. Validez la demande de débit sur votre téléphone (MTN / Orange / Moov / Wave) puis réessayez.';
+            'Paiement non encore confirmé. Validez le débit sur votre téléphone (Mobile Money) ou votre carte puis réessayez.';
           setGatewayError(msg);
           callbacksRef.current.onError?.(new Error(msg));
         }
@@ -111,24 +125,33 @@ export default function MobilePaymentOverlay({
     }, 2200);
 
     const handleMessage = async (e) => {
-      if (expectedOrigin && e.origin !== expectedOrigin) return;
+      if (!isTrustedOrigin(e.origin)) return;
 
-      const raw = e.data;
+      let raw = e.data;
+      if (typeof raw === 'string' && raw.trim().startsWith('{')) {
+        try {
+          raw = JSON.parse(raw);
+        } catch {
+          // Garde la chaîne brute
+        }
+      }
+
       const msg =
         typeof raw === 'string'
           ? raw
           : raw?.event || raw?.type || raw?.status || '';
-      const lower = String(msg).toLowerCase();
+      const lower = String(msg).trim().toLowerCase();
       const ref =
         typeof raw === 'object' && raw
-          ? raw.reference ||
+          ? raw.ikeepay_ref ||
+            raw.reference ||
             raw.transaction_id ||
             raw.tx_ref ||
             Object.values(raw).find((v) => typeof v === 'string' && v.startsWith('IKP-')) ||
             ''
           : '';
 
-      if (lower.endsWith('-error')) {
+      if (lower.endsWith('-error') || lower === 'payment.failed' || lower === 'failed') {
         clearTimeout(fallbackTimer);
         const errMsg = raw?.message || 'Erreur lors du chargement du terminal de paiement.';
         lastErrorRef.current = errMsg;
@@ -141,9 +164,18 @@ export default function MobilePaymentOverlay({
         clearTimeout(fallbackTimer);
         setIframeReady(true);
         callbacksRef.current.onReady?.();
-      } else if (lower.endsWith('-success') || lower === 'payment.success') {
+      } else if (
+        lower.endsWith('-success') ||
+        lower.endsWith('_success') ||
+        lower === 'payment.success' ||
+        lower === 'payment.completed' ||
+        lower === 'success' ||
+        lower === 'completed' ||
+        lower === 'paid' ||
+        lower === 'approved'
+      ) {
         clearTimeout(fallbackTimer);
-        await verifyOrder(ref);
+        await verifyOrder(ref, { gatewayConfirmed: true });
       } else if (lower.endsWith('-close') || lower === 'close') {
         clearTimeout(fallbackTimer);
         if (!lastErrorRef.current) {
@@ -157,7 +189,7 @@ export default function MobilePaymentOverlay({
       clearTimeout(fallbackTimer);
       window.removeEventListener('message', handleMessage);
     };
-  }, [open, expectedOrigin, verifyOrder]);
+  }, [open, isTrustedOrigin, verifyOrder]);
 
   if (!open || !iframeSrc) return null;
 
@@ -167,7 +199,7 @@ export default function MobilePaymentOverlay({
         <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-bold">
             <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <span>Paiement Mobile Money · {formatPrice(amount)}</span>
+            <span>Paiement Mobile Money / Carte · {formatPrice(amount)}</span>
           </div>
           <button
             type="button"

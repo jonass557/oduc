@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 import Setting from '../models/Setting.model.js';
 import Product from '../models/Product.model.js';
+import Ticket from '../models/Ticket.model.js';
 import { resolveTicketPdfBuffer } from './ticketPdf.service.js';
 
 export const isTicketLikeName = (name = '') =>
@@ -153,9 +154,33 @@ export const sendTicketPurchaseEmail = async (ticketOrder) => {
 export const buildTicketPayloadFromOrder = async (order) => {
   const ticketItem = (order.items || []).find((i) => isTicketLikeName(i.name)) || order.items?.[0];
   let pdfUrl = '';
+  let pdfName = '';
   if (ticketItem?.product) {
-    const prod = await Product.findById(ticketItem.product).select('pdfUrl').lean().catch(() => null);
-    if (prod?.pdfUrl) pdfUrl = prod.pdfUrl;
+    const prod = await Product.findById(ticketItem.product)
+      .select('pdfUrl pdfName')
+      .lean()
+      .catch(() => null);
+    if (prod?.pdfUrl) {
+      pdfUrl = prod.pdfUrl;
+      pdfName = prod.pdfName || '';
+    }
+  }
+  if (!pdfUrl && ticketItem?.name) {
+    const escaped = String(ticketItem.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const matchedTicket = await Ticket.findOne({
+      pdfUrl: { $exists: true, $ne: '' },
+      $or: [
+        { title: { $regex: `^${escaped}$`, $options: 'i' } },
+        { concertTitle: { $regex: escaped, $options: 'i' } },
+      ],
+    })
+      .select('pdfUrl pdfName')
+      .lean()
+      .catch(() => null);
+    if (matchedTicket?.pdfUrl) {
+      pdfUrl = matchedTicket.pdfUrl;
+      pdfName = matchedTicket.pdfName || '';
+    }
   }
   const totalQty = (order.items || []).reduce((sum, i) => sum + (i.quantity || 1), 0);
 
@@ -180,6 +205,7 @@ export const buildTicketPayloadFromOrder = async (order) => {
       concertTitle: ticketItem?.name || 'Événement Oduc',
       tier: 'Billet Officiel',
       pdfUrl,
+      pdfName,
     },
   };
 };

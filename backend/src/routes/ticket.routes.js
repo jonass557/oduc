@@ -12,6 +12,7 @@ import {
   updateTicketOrderStatus,
   downloadTicketOrderPdf,
   deleteTicketOrder,
+  deleteAllTicketOrders,
 } from '../controllers/ticket.controller.js';
 import { auth, admin, optionalAuth } from '../middlewares/auth.middleware.js';
 import { validate, validateParams } from '../middlewares/validate.middleware.js';
@@ -28,6 +29,7 @@ const router = Router();
 
 router.get('/orders/mine', auth, getMyTicketOrders);
 router.get('/orders/all', auth, admin, getAllTicketOrders);
+router.delete('/orders/all', auth, admin, deleteAllTicketOrders);
 router.get('/orders/:id/pdf', auth, validateParams(paramsSchema), downloadTicketOrderPdf);
 router.put(
   '/orders/:id/status',

@@ -10,11 +10,15 @@ import {
   ArrowRight,
   Ticket,
   Megaphone,
+  Trash2,
 } from 'lucide-react';
 import api from '@/lib/api';
+import { useToast } from '@/components/ui/toast';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
+import ConfirmDialog from '@/components/admin/ConfirmDialog';
+import useConfirm from '@/hooks/useConfirm';
 import CountUp from '@/components/CountUp';
 import Reveal from '@/components/Reveal';
 import { formatDateTime, formatPrice, ORDER_STATUS_META } from '@/lib/utils';
@@ -28,10 +32,13 @@ const CARD_STYLES = [
 ];
 
 export default function AdminDashboard() {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [deletingAllOrders, setDeletingAllOrders] = useState(false);
   const [barsReady, setBarsReady] = useState(false);
 
   const load = useCallback(async (silent = false) => {
@@ -53,6 +60,27 @@ export default function AdminDashboard() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const handleDeleteAllDashboardOrders = async () => {
+    setDeletingAllOrders(true);
+    try {
+      const [prodRes, ticketRes] = await Promise.all([
+        api.delete('/orders'),
+        api.delete('/tickets/orders/all'),
+      ]);
+      const prodCount = prodRes.data.data?.deletedCount || 0;
+      const ticketCount = ticketRes.data.data?.deletedCount || 0;
+      toast.success(
+        'Tous les ordres supprimés',
+        `${prodCount} ordre(s) produit et ${ticketCount} ordre(s) billet supprimés.`
+      );
+      await load(true);
+    } catch (err) {
+      toast.error('Suppression impossible', err.message);
+    } finally {
+      setDeletingAllOrders(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -100,10 +128,34 @@ export default function AdminDashboard() {
             Vue d’ensemble de votre activité Oduc.
           </p>
         </div>
-        <Button variant="outline" onClick={() => load(true)} disabled={refreshing}>
-          <RefreshCw className={cn('mr-2 h-4 w-4', refreshing && 'animate-spin')} />
-          Actualiser
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={() => load(true)} disabled={refreshing}>
+            <RefreshCw className={cn('mr-2 h-4 w-4', refreshing && 'animate-spin')} />
+            Actualiser
+          </Button>
+          {(stats.totalOrders > 0 || stats.totalTicketOrders > 0 || stats.ticketsSold > 0 || stats.recentOrders?.length > 0) ? (
+            <Button
+              variant="destructive"
+              disabled={deletingAllOrders}
+              onClick={() =>
+                confirm.request({
+                  title: 'Supprimer tous les ordres du dashboard ?',
+                  description:
+                    'Tous les ordres produits et tous les ordres billets actuellement enregistrés seront définitivement supprimés.',
+                  confirmLabel: 'Tout supprimer',
+                  onConfirm: handleDeleteAllDashboardOrders,
+                })
+              }
+            >
+              {deletingAllOrders ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Trash2 className="mr-2 h-4 w-4" />
+              )}
+              Supprimer tous les ordres
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -258,6 +310,8 @@ export default function AdminDashboard() {
           </div>
         </div>
       </Reveal>
+
+      <ConfirmDialog {...confirm.dialogProps} />
     </div>
   );
 }

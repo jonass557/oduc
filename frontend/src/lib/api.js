@@ -66,8 +66,19 @@ api.interceptors.response.use(
       }
     }
 
+    let errorMessage = error.response?.data?.message;
+    if (!errorMessage && error.response?.data instanceof Blob) {
+      try {
+        const text = await error.response.data.text();
+        const parsed = JSON.parse(text);
+        if (parsed?.message) errorMessage = parsed.message;
+      } catch {
+        // Ignore invalid JSON blob
+      }
+    }
+
     const message =
-      error.response?.data?.message ||
+      errorMessage ||
       'Serveur momentanément indisponible ou connexion instable. Veuillez réessayer.';
     return Promise.reject(new Error(message));
   }

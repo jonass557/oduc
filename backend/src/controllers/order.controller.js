@@ -135,7 +135,9 @@ export const getOrders = asyncHandler(async (req, res) => {
 });
 
 export const getMyOrders = asyncHandler(async (req, res) => {
-  const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
+  const orders = await Order.find({
+    $or: [{ user: req.user._id }, { 'customer.email': req.user.email }],
+  }).sort({ createdAt: -1 });
   ok(res, { orders });
 });
 
@@ -163,6 +165,11 @@ export const deleteOrder = asyncHandler(async (req, res) => {
   const order = await Order.findByIdAndDelete(req.params.id);
   if (!order) throw new ApiError(404, 'Commande introuvable');
   ok(res, { id: order._id }, 'Commande supprimée');
+});
+
+export const deleteAllOrders = asyncHandler(async (_req, res) => {
+  const result = await Order.deleteMany({});
+  ok(res, { deletedCount: result.deletedCount || 0 }, 'Tous les ordres produits ont été supprimés');
 });
 
 export const downloadOrderTicketPdf = asyncHandler(async (req, res) => {
@@ -199,6 +206,7 @@ export const getStats = asyncHandler(async (req, res) => {
     totalTickets,
     publishedTickets,
     publishedBanners,
+    totalTicketOrders,
     ticketAgg,
   ] = await Promise.all([
     Order.countDocuments(),
@@ -210,6 +218,7 @@ export const getStats = asyncHandler(async (req, res) => {
     Ticket.countDocuments(),
     Ticket.countDocuments({ isPublished: true }),
     ConcertBanner.countDocuments({ isPublished: true }),
+    TicketOrder.countDocuments(),
     TicketOrder.aggregate([
       { $match: { paymentStatus: 'paid' } },
       { $group: { _id: null, sold: { $sum: '$quantity' }, revenue: { $sum: '$total' } } },
@@ -219,6 +228,7 @@ export const getStats = asyncHandler(async (req, res) => {
   ok(res, {
     stats: {
       totalOrders,
+      totalTicketOrders,
       totalProducts,
       totalServices,
       totalRevenue: totalRevenue[0]?.total || 0,
