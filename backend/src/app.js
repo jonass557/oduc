@@ -9,6 +9,9 @@ import { errorHandler } from './middlewares/error.middleware.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 
+// Mettre à `false` pour réactiver les routes publiques de l'API
+const SITE_OFFLINE = true;
+
 /* ------------------------------------------------------------------ *
  *  Render (et la plupart des PaaS) placent l'API derrière un proxy :
  *  sans ce réglage, req.ip vaut toujours l'IP du proxy et les cookies
@@ -66,6 +69,16 @@ app.use(
   })
 );
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+if (SITE_OFFLINE) {
+  // Garde /api/health à 200 pour que le healthcheck Render valide le déploiement
+  app.get('/api/health', (_req, res) => {
+    res.status(200).json({ status: 'offline' });
+  });
+  app.use((_req, res) => {
+    res.status(404).end();
+  });
+}
 
 /* ------------------------------------------------------------------ *
  *  Images locales (mode de secours sans Cloudinary).

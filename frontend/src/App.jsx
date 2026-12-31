@@ -39,7 +39,14 @@ import AdminMessages from '@/pages/admin/Messages';
 import AdminRoute from '@/components/AdminRoute';
 import UserRoute from '@/components/UserRoute';
 
+// Mettre à `false` pour remettre la plateforme en ligne
+const SITE_OFFLINE = true;
+
 export default function App() {
+  if (SITE_OFFLINE) {
+    return null;
+  }
+
   return (
     <BrowserRouter>
       <ToastProvider>
