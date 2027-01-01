@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ToastProvider } from '@/components/ui/toast';
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -39,7 +40,30 @@ import AdminMessages from '@/pages/admin/Messages';
 import AdminRoute from '@/components/AdminRoute';
 import UserRoute from '@/components/UserRoute';
 
+const ENV_SITE_OFFLINE = ['true', '1', 'yes', 'on'].includes(
+  String(import.meta.env.VITE_SITE_OFFLINE || '').trim().toLowerCase()
+);
+
 export default function App() {
+  const [offline, setOffline] = useState(ENV_SITE_OFFLINE);
+
+  useEffect(() => {
+    if (offline) {
+      document.title = '';
+      return;
+    }
+    const handleOffline = () => {
+      document.title = '';
+      setOffline(true);
+    };
+    window.addEventListener('oduc:site-offline', handleOffline);
+    return () => window.removeEventListener('oduc:site-offline', handleOffline);
+  }, [offline]);
+
+  if (offline) {
+    return null;
+  }
+
   return (
     <BrowserRouter>
       <ToastProvider>

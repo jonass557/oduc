@@ -46,6 +46,18 @@ api.interceptors.response.use(
     const config = error.config || {};
     const method = String(config.method || 'get').toLowerCase();
     const status = error.response?.status;
+    const isExplicitOffline =
+      status === 503 &&
+      (error.response?.data?.siteOffline === true ||
+        error.response?.headers?.['x-oduc-offline'] === '1');
+
+    if (isExplicitOffline) {
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('oduc:site-offline'));
+      }
+      return Promise.reject(new Error(''));
+    }
+
     const isTransient = !error.response || error.code === 'ECONNABORTED' || status >= 502;
 
     if (method === 'get' && isTransient) {

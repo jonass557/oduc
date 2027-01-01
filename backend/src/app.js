@@ -52,7 +52,7 @@ app.use(
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
-    exposedHeaders: ['Content-Disposition'],
+    exposedHeaders: ['Content-Disposition', 'X-Oduc-Offline'],
     maxAge: 86400,
   })
 );
@@ -66,6 +66,18 @@ app.use(
   })
 );
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+const isApiOffline = () =>
+  ['true', '1', 'yes', 'on'].includes(String(process.env.API_OFFLINE || '').trim().toLowerCase());
+
+app.use((req, res, next) => {
+  if (!isApiOffline()) return next();
+  if (req.path === '/api/health') {
+    return res.status(200).json({ status: 'offline', siteOffline: true });
+  }
+  res.setHeader('X-Oduc-Offline', '1');
+  return res.status(503).json({ success: false, siteOffline: true });
+});
 
 /* ------------------------------------------------------------------ *
  *  Images locales (mode de secours sans Cloudinary).
